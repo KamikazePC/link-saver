@@ -15,12 +15,12 @@
     return { schema: 2, collections: [{ id: 'c1', name: 'Rebrand inspo', createdAt: '2026-01-01T00:00:00.000Z' }, { id: 'c2', name: 'Recipes', createdAt: '2026-01-02T00:00:00.000Z' }], ...Object.fromEntries(items.map((i) => [`link:${i.url}`, i])) };
   };
 
-  async function openLibrary(data = DATA(), { route = '#/', chrome } = {}) {
+  async function openLibrary(data = DATA(), { route = '#/', chrome, fetch: fetchFn } = {}) {
     chrome = chrome || createChromeStub({ data });
     const root = fixture();
     // Keep real links from navigating the test page; the library still counts the visit.
     root.addEventListener('click', (e) => { const a = e.target.closest('a[href^="http"]'); if (a) e.preventDefault(); }, true);
-    const lib = StashLibrary.mount(root, { chrome, initialRoute: route, prefs: createMemoryStorage() });
+    const lib = StashLibrary.mount(root, { chrome, initialRoute: route, prefs: createMemoryStorage(), fetch: fetchFn || (() => Promise.reject(new Error('no network in tests'))) });
     await lib.ready;
     const $ = (s) => root.querySelector(s), $$ = (s) => [...root.querySelectorAll(s)];
     return { chrome, root, lib, $, $$,
@@ -54,6 +54,72 @@
     assert.equal(folders[0].getAttribute('href'), '#/collection/c1');
     assert.ok(folders[0].querySelector('.sheet[data-kind="look"]'), 'stack shows the kinds inside');
     assert.includes(l.$('.side-row[href="#/kind/look"]').textContent, '2');
+    l.done();
+  });
+
+  // A fake web: site1 shares an og:image, the others share nothing.
+  const fakeWeb = async () => {
+    const png = await (await fetch(fakeScreenshot('#FF4FA3'))).blob();
+    const calls = [];
+    const fn = async (url) => {
+      calls.push(url);
+      if (url === 'https://site1.example/p1') return new Response('<html><head><meta property="og:image" content="/share.png"></head></html>', { status: 200 });
+      if (url === 'https://site1.example/share.png') return new Response(png, { status: 200, headers: { 'Content-Type': 'image/png' } });
+      return new Response('<html><head><title>No image here</title></head></html>', { status: 200 });
+    };
+    fn.calls = calls;
+    return fn;
+  };
+
+  test('library: offers to add pictures to older saves, and “Not now” hides the offer', async () => {
+    const l = await openLibrary();
+    const banner = l.$('.banner');
+    assert.includes(banner.textContent, '5 saves don’t have a picture yet');
+    assert.includes(banner.textContent, 'access is removed again');
+    l.btn('Not now').click();
+    assert.equal(l.$('.banner'), null);
+    l.done();
+  });
+
+  test('library: if Chrome is denied access, nothing is fetched and it says so', async () => {
+    const chrome = createChromeStub({ data: DATA() }); chrome.grantPermissions = false;
+    const web = await fakeWeb();
+    const l = await openLibrary(undefined, { chrome, fetch: web });
+    l.btn('Add pictures').click();
+    const toast = await until(() => document.querySelector('.toast'), 'message');
+    assert.includes(toast.textContent, 'Pictures weren’t added');
+    assert.equal(web.calls.length, 0, 'no network requests');
+    l.done();
+  });
+
+  test('library: “Add pictures” downloads each site’s share image, then gives access back', async () => {
+    if (!(await T.canDecodeImages())) return T.skip('this browser cannot decode images');
+    const chrome = createChromeStub({ data: DATA() });
+    const web = await fakeWeb();
+    const l = await openLibrary(undefined, { chrome, fetch: web });
+    l.btn('Add pictures').click();
+    await until(() => l.$('.banner') && /Added 1 picture\./.test(l.$('.banner').textContent), 'finished', 4000);
+    assert.ok(chrome.data['thumb:https://site1.example/p1'].startsWith('data:image/jpeg'), 'picture stored');
+    assert.includes(l.$('.banner').textContent, '4 sites don’t share a preview image');
+    assert.deepEqual(chrome.grantedOrigins, [], 'access removed afterwards');
+    assert.ok(l.$$('.card').find((c) => c.dataset.url === 'https://site1.example/p1').querySelector('.card-preview img'), 'card shows it');
+    l.done();
+  });
+
+  test('library: saves with a page picture show it on the card, in search rows and in the open stack', async () => {
+    if (!(await T.canDecodeImages())) return T.skip('this browser cannot decode images');
+    const data = DATA(); const shot = await Stash.makeThumb(fakeScreenshot());
+    data['thumb:https://site1.example/p1'] = shot;
+    const l = await openLibrary(data);
+    const card = l.$$('.card').find((c) => c.dataset.url === 'https://site1.example/p1');
+    const img = card.querySelector('.card-preview img');
+    assert.ok(img, 'picture on the card'); assert.equal(img.alt, '');
+    assert.ok(card.querySelector('.card-preview').classList.contains('has-thumb'));
+    const plain = l.$$('.card').find((c) => c.dataset.url === 'https://site4.example/p4');
+    assert.equal(plain.querySelector('.card-preview img'), null, 'saves without a picture keep the kind colour');
+    l.search('blue'); assert.ok(l.$('.row-thumb img'), 'picture in the search row');
+    l.lib.navigate('#/collection/c1'); l.$$('.sheet-head')[2].click();
+    assert.ok(l.$('.sheet.is-open .sheet-preview img'), 'picture in the open sheet');
     l.done();
   });
 

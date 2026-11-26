@@ -28,10 +28,20 @@
     catch (err) { console.error('Stash: could not load the library', err); loadError = err.message; }
 
     if (!check.ok) return renderFinder(check.reason);
-    let existing = null;
+    // A picture of the page as you see it right now. It arrives a moment after the popup opens.
+    const shot = S.capturePreview(chrome, tab && tab.windowId);
+    let existing = null, storedThumb = null;
     try { existing = await store.find(check.url); } catch (err) { loadError = loadError || err.message; }
-    if (existing) return renderAlready(existing);
-    return renderSave({ loadError });
+    if (existing) {
+      try { storedThumb = await store.getThumb(check.url); } catch { /* the save still shows without its picture */ }
+      const card = renderAlready(existing);
+      if (storedThumb) card.setThumb(storedThumb);
+      else shot.then((t) => { if (!t) return; card.setThumb(t); store.saveThumb(check.url, t).catch(() => {}); });
+      return;
+    }
+    const card = renderSave({ loadError });
+    shot.then((t) => { if (t) card.setThumb(t); });
+    return;
 
     // ---------- Shared pieces ----------
 
@@ -51,20 +61,30 @@
       container.replaceChildren(h('div', { class: `screen screen-${name}` }, topBar(), ...children));
     }
 
-    // Preview card: kind colour + icon (page previews arrive in phase 2), kind chip, title with edit, site.
+    // Preview card: a picture of the page (or the kind colour + icon until one exists), kind chip,
+    // title with edit, site. The kind colour stays visible as a strip along the bottom of the picture.
     function previewCard(state, { onKind, badge } = {}) {
       const tile = h('div', { class: 'preview', dataset: { kind: state.kind } });
       tile.append(U.svg(K.kindIcon(state.kind, 40)));
+      const setThumb = (dataUrl) => {
+        if (!dataUrl) return;
+        state.thumb = dataUrl;
+        const img = h('img', { class: 'preview-img', src: dataUrl, alt: '' });
+        tile.firstChild.replaceWith(img); tile.classList.add('has-thumb');
+      };
       const chip = h('button', { type: 'button', class: 'chip kind-chip', dataset: { kind: state.kind }, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': `Kind: ${U.kindLabel(state.kind)}. Change kind` }, `${U.kindLabel(state.kind)} ▾`);
       chip.addEventListener('click', () => {
-        U.openMenu(chip, K.KINDS.map((k) => ({
-          label: k.label, sub: k.examples, lead: U.kindTile(k.id, 26), checked: k.id === state.kind,
-          onSelect: () => {
+        U.openKindPicker(chip, {
+          current: state.kind,
+          onSelect: (id) => {
+            const k = K.kindById(id);
             state.kind = k.id; onKind && onKind(k.id);
-            tile.dataset.kind = k.id; tile.replaceChildren(U.svg(K.kindIcon(k.id, 40)), chip, ...(badge ? [badge] : []));
+            // Swap only the icon so the chip stays in place (and keeps focus).
+            tile.dataset.kind = k.id;
+            if (!tile.classList.contains('has-thumb')) tile.firstChild.replaceWith(U.svg(K.kindIcon(k.id, 40)));
             chip.dataset.kind = k.id; chip.textContent = `${k.label} ▾`; chip.setAttribute('aria-label', `Kind: ${k.label}. Change kind`);
           },
-        })), { label: 'Kind' });
+        });
       });
       tile.append(chip);
       if (badge) tile.append(badge);
@@ -78,10 +98,13 @@
       input.addEventListener('blur', finish);
       input.addEventListener('input', () => { state.title = input.value; state.onInput && state.onInput(); });
 
-      return h('div', { class: 'preview-card' }, tile,
+      const card = h('div', { class: 'preview-card' }, tile,
         h('div', { class: 'details' },
           h('div', { class: 'title-row' }, title, input, edit),
           h('div', { class: 'site' }, h('span', { class: 'favicon', 'aria-hidden': 'true' }), S.hostOf(state.url))));
+      card.setThumb = setThumb;
+      if (state.thumb) setThumb(state.thumb);
+      return card;
     }
 
     function noteField(state) {
@@ -161,6 +184,7 @@
         note: (base && base.note) || '',
         collections: base ? (base.collections || []).filter((id) => collections.some((c) => c.id === id)) : (last && collections.some((c) => c.id === last) ? [last] : []),
         pinned: !!(base && base.pinned),
+        thumb: (restored && restored.thumb) || null,
       };
       state.onInput = () => drafts.write(DRAFT_KEY, { url: state.url, title: state.title, kind: state.kind, note: state.note, collections: state.collections, pinned: state.pinned });
 
@@ -168,8 +192,9 @@
       const sync = () => { submit.textContent = saveLabel(state.collections); state.onInput(); };
       const note = noteField(state);
       note.ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
+      const pcard = previewCard(state, { onKind: sync });
       const form = h('form', { class: 'stack-form', novalidate: true },
-        previewCard(state, { onKind: sync }),
+        pcard,
         h('p', { class: 'mono muted hint' }, `Detected as ${U.kindLabel(state.kind)} from the address. Change it with the chip.`),
         note.el,
         collectionPicker(state, sync),
@@ -181,7 +206,7 @@
         if (submit.disabled) return;
         submit.disabled = true; submit.textContent = 'Saving…'; setStatus('');
         try {
-          const result = await store.save({ url: state.url, title: state.title, kind: state.kind, note: state.note, collections: state.collections, pinned: state.pinned });
+          const result = await store.save({ url: state.url, title: state.title, kind: state.kind, note: state.note, collections: state.collections, pinned: state.pinned, thumb: state.thumb });
           if (result.status === 'duplicate') { drafts.clear(DRAFT_KEY); return renderAlready(result.item, 'This page was already in your library, so nothing was copied.'); }
           drafts.clear(DRAFT_KEY);
           if (state.collections.length) drafts.setRaw(LAST_COLLECTION_KEY, state.collections[0]);
@@ -198,6 +223,7 @@
       if (loadError) setStatus(`${loadError} You can still try saving.`, 'error');
       if (restored) setStatus('Not saved. Everything you typed is still here.');
       submit.focus();
+      return pcard;
     }
 
     // ---------- Saved: the new sheet drops onto its collection's stack ----------
@@ -219,7 +245,7 @@
       const undo = h('button', { type: 'button', class: 'btn' }, 'Undo');
       undo.addEventListener('click', async () => {
         undo.disabled = true;
-        try { await store.remove(item.url); total -= 1; renderSave({ restored: { ...state, url: item.url } }); }
+        try { const removed = await store.remove(item.url); total -= 1; renderSave({ restored: { ...state, url: item.url, thumb: (removed && removed.thumb) || state.thumb } }); }
         catch (err) { undo.disabled = false; setStatus(err.message, 'error'); }
       });
       screen('saved', art,
@@ -252,8 +278,9 @@
         catch (err) { del.disabled = false; setStatus(err.message, 'error'); }
       });
       const last = item.lastOpenedAt ? ` · last opened ${relativeDay(item.lastOpenedAt)}` : '';
+      const pcard = previewCard(state, { badge });
       screen('already',
-        previewCard(state, { badge }),
+        pcard,
         h('div', { class: 'row' }, h('span', { class: 'mono muted' }, `${S.visitsText(item.visits)}${last}`), pinToggle(state)),
         note.el,
         collectionPicker(state, () => {}),
@@ -262,6 +289,7 @@
         h('p', { class: 'center' }, del));
       if (notice) setStatus(notice);
       save.focus();
+      return pcard;
     }
 
     // ---------- Deleted: Undo never times out ----------

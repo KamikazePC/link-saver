@@ -68,6 +68,22 @@
           stub.createdTabs.push(props);
           return { id: 99, ...props };
         },
+        // Returns stub.screenshot (a data URL) if a test set one; otherwise fails like a protected page.
+        async captureVisibleTab() {
+          await maybeFail('capture');
+          if (!stub.screenshot) throw new Error('Cannot access contents of the page');
+          stub.captures = (stub.captures || 0) + 1;
+          return stub.screenshot;
+        },
+      },
+
+      // Host access asked for at run time. Tests set stub.grantPermissions = false to simulate "Deny".
+      grantPermissions: true,
+      grantedOrigins: [],
+      permissions: {
+        async request({ origins }) { if (!stub.grantPermissions) return false; stub.grantedOrigins = origins.slice(); return true; },
+        async remove() { stub.grantedOrigins = []; return true; },
+        async contains({ origins }) { return origins.every((o) => stub.grantedOrigins.includes(o)); },
       },
 
       runtime: {
@@ -101,6 +117,15 @@
     };
   }
 
+  // A fake 1280×800 "page" screenshot: white with a coloured header band, as a PNG data URL.
+  function fakeScreenshot(color = '#3D7BFF') {
+    const c = document.createElement('canvas'); c.width = 1280; c.height = 800;
+    const g = c.getContext('2d'); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, 1280, 800);
+    g.fillStyle = color; g.fillRect(0, 0, 1280, 200);
+    return c.toDataURL('image/png');
+  }
+
   root.createChromeStub = createChromeStub;
+  root.fakeScreenshot = fakeScreenshot;
   root.createMemoryStorage = createMemoryStorage;
 })(globalThis);

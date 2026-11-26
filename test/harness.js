@@ -65,14 +65,14 @@
   async function run() {
     const out = document.getElementById('results');
     const summary = document.getElementById('summary');
-    let passed = 0;
+    let passed = 0, skipped = 0;
     const failures = [];
 
     for (const t of tests) {
-      let error = null;
+      let error = null, skip = null;
       let timer;
       try {
-        await Promise.race([
+        skip = await Promise.race([
           Promise.resolve().then(t.fn),
           new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`Timed out after ${TEST_TIMEOUT_MS}ms`)), TEST_TIMEOUT_MS); }),
         ]);
@@ -82,20 +82,23 @@
         clearTimeout(timer);
         document.getElementById('fixture').replaceChildren();
       }
+      const isSkip = !error && skip && skip.skipped;
       const li = document.createElement('li');
-      li.className = error ? 'fail' : 'pass';
-      li.textContent = `${error ? '✗' : '✓'} ${t.name}${error ? ` — ${error.message}` : ''}`;
+      li.className = error ? 'fail' : isSkip ? 'skip' : 'pass';
+      li.textContent = error ? `✗ ${t.name} — ${error.message}` : isSkip ? `○ ${t.name} — skipped: ${skip.skipped}` : `✓ ${t.name}`;
       out.append(li);
       if (error) {
         failures.push(`${t.name}: ${error.message}`);
         console.error(t.name, error);
+      } else if (isSkip) {
+        skipped += 1;
       } else {
         passed += 1;
       }
     }
 
     const ok = failures.length === 0;
-    summary.textContent = `${ok ? 'PASS' : 'FAIL'} ${passed}/${tests.length} tests passed`;
+    summary.textContent = `${ok ? 'PASS' : 'FAIL'} ${passed}/${tests.length} tests passed${skipped ? `, ${skipped} skipped` : ''}`;
     summary.className = ok ? 'pass' : 'fail';
     document.body.dataset.status = ok ? 'pass' : 'fail';
     // Machine-readable copy for the headless runner.
@@ -103,5 +106,22 @@
     return ok;
   }
 
-  root.T = { test, assert, until, fixture, run };
+  // Some headless browsers never finish decoding images. Tests that need decoding return
+  // T.skip('reason') there, so the run reports them as skipped instead of passed or hung.
+  let decodeProbe = null;
+  function canDecodeImages() {
+    if (!decodeProbe) {
+      // Full screenshot size: some headless builds decode tiny images but fail on large ones.
+      const c = document.createElement('canvas'); c.width = 1280; c.height = 800;
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1280, 800); g.fillStyle = '#3D7BFF'; g.fillRect(0, 0, 1280, 200);
+      decodeProbe = Promise.race([
+        fetch(c.toDataURL()).then((r) => r.blob()).then((b) => createImageBitmap(b)).then((bmp) => bmp.width === 1280, () => false),
+        new Promise((res) => setTimeout(() => res(false), 1500)),
+      ]);
+    }
+    return decodeProbe;
+  }
+  const skip = (reason) => ({ skipped: reason });
+
+  root.T = { test, assert, until, fixture, run, canDecodeImages, skip };
 })(globalThis);

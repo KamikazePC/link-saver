@@ -99,6 +99,52 @@
     await store.restore(removed); assert.deepEqual(await store.find('https://a.com/'), item);
   });
 
+  test('page previews are saved with the link, deleted with it, and come back with Undo', async () => {
+    if (!(await T.canDecodeImages())) return T.skip('this browser cannot decode images');
+    const { chrome, store } = newStore();
+    const shot = await S.makeThumb(fakeScreenshot());
+    assert.ok(shot.startsWith('data:image/jpeg'));
+    await store.save({ url: 'https://a.com/#x', thumb: shot });
+    assert.equal(chrome.data['thumb:https://a.com/'], shot);
+    assert.equal(await store.getThumb('https://A.com/'), shot);
+    assert.deepEqual(Object.keys(await store.thumbs()), ['https://a.com/']);
+    const removed = await store.remove('https://a.com/');
+    assert.equal(chrome.data['thumb:https://a.com/'], undefined, 'picture deleted too');
+    assert.equal(removed.thumb, shot);
+    await store.restore(removed);
+    assert.equal(chrome.data['thumb:https://a.com/'], shot, 'picture restored');
+    assert.equal('thumb' in chrome.data['link:https://a.com/'], false, 'not stored inside the item');
+    assert.equal(await store.saveThumb('https://a.com/', 'javascript:alert(1)'), null, 'only image data URLs');
+  });
+
+  test('previewImageFrom finds a site’s share image and resolves relative addresses', () => {
+    const page = 'https://example.com/blog/post';
+    assert.equal(S.previewImageFrom('<meta property="og:image" content="/img/share.jpg">', page), 'https://example.com/img/share.jpg');
+    assert.equal(S.previewImageFrom('<meta name="twitter:image" content="https://cdn.example.com/t.png">', page), 'https://cdn.example.com/t.png');
+    assert.equal(S.previewImageFrom('<link rel="image_src" href="pic.png">', page), 'https://example.com/blog/pic.png');
+    assert.equal(S.previewImageFrom('<meta property="og:image" content="javascript:alert(1)">', page), null, 'only web addresses');
+    assert.equal(S.previewImageFrom('<title>Nothing</title>', page), null);
+  });
+
+  test('fetchPreview returns null when a site has no share image or doesn’t answer', async () => {
+    const none = async () => new Response('<title>x</title>', { status: 200 });
+    assert.equal(await S.fetchPreview('https://a.com/', { fetchFn: none }), null);
+    const down = async () => new Response('', { status: 500 });
+    assert.equal(await S.fetchPreview('https://a.com/', { fetchFn: down }), null);
+    const boom = async () => { throw new Error('offline'); };
+    assert.equal(await S.fetchPreview('https://a.com/', { fetchFn: boom }), null);
+    const notImage = async (u) => (u.endsWith('/') ? new Response('<meta property="og:image" content="/x">', { status: 200 }) : new Response('hi', { status: 200, headers: { 'Content-Type': 'text/html' } }));
+    assert.equal(await S.fetchPreview('https://a.com/', { fetchFn: notImage }), null, 'non-images are refused');
+  });
+
+  test('makeThumb shrinks a screenshot to 640 wide and crops it to the top of the page', async () => {
+    if (!(await T.canDecodeImages())) return T.skip('this browser cannot decode images');
+    const t = await S.makeThumb(fakeScreenshot());
+    const img = new Image(); img.src = t; await img.decode();
+    assert.equal(img.width, 640); assert.equal(img.height, 400);
+    assert.equal(await S.makeThumb('not an image'), null);
+  });
+
   // ---------- Collections ----------
   test('collections can be created, renamed and listed; names are unique and limited', async () => {
     const { store } = newStore();

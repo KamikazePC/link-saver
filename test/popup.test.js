@@ -17,7 +17,87 @@
       type(sel, v) { const el = $(sel); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); },
       submit: () => $('form').requestSubmit() };
   }
-  const menuItems = () => [...document.querySelectorAll('.menu [role^="menuitem"]')];
+  const menuItems = () => [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')];
+  // Resting position (offsets ignore the opening animation's transforms).
+  const centre = (el) => ({ x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2 });
+
+  test('popup: the kind picker is a cluster: current kind in the centre, six kinds in a ring', async () => {
+    const p = await openPopup();
+    p.$('.kind-chip').click();
+    const items = menuItems();
+    const mid = centre(items.find((b) => b.dataset.kind === 'look'));
+    assert.ok(items.find((b) => b.dataset.kind === 'look').classList.contains('is-current'));
+    for (const b of items.filter((x) => x.dataset.kind !== 'look')) {
+      const c = centre(b), d = Math.hypot(c.x - mid.x, c.y - mid.y);
+      assert.ok(Math.abs(d - 76) < 2, `${b.dataset.kind} sits on the ring (${d.toFixed(1)}px)`);
+    }
+    const rows = new Set(items.map((b) => Math.round(centre(b).y))).size;
+    assert.equal(rows, 3, 'two on top, three in the middle, two below');
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+
+  test('popup: tapping the chip again closes the kind picker instead of reopening it', async () => {
+    const p = await openPopup();
+    const chip = p.$('.kind-chip');
+    chip.click();
+    assert.equal(menuItems().length, 7);
+    chip.click();
+    assert.equal(menuItems().length, 0, 'closed');
+    assert.equal(chip.getAttribute('aria-expanded'), 'false');
+    assert.equal(document.activeElement, chip);
+    chip.click();
+    assert.equal(menuItems().length, 7, 'a third tap opens it again');
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+
+  test('popup: hovering kinds never moves the circles (no layout shift)', async () => {
+    const p = await openPopup();
+    p.$('.kind-chip').click();
+    const items = menuItems();
+    const at = () => items.map((b) => b.getBoundingClientRect().left + b.offsetLeft).join(',');
+    const panel = document.querySelector('.kind-orbit'); const w = panel.offsetWidth, before = at();
+    for (const b of items) b.dispatchEvent(new PointerEvent('pointerenter'));
+    assert.equal(panel.offsetWidth, w, 'panel width is fixed'); assert.equal(at(), before, 'circles stay put');
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+
+  test('popup: shows a picture of the page and saves it with the link', async () => {
+    if (!(await T.canDecodeImages())) return T.skip('this browser cannot decode images');
+    const chrome = createChromeStub({ tab: PIN, data: COLS }); chrome.screenshot = fakeScreenshot();
+    const p = await openPopup({ chrome });
+    const img = await until(() => p.$('.preview-img'), 'page picture');
+    assert.ok(img.src.startsWith('data:image/jpeg'), 'shrunk to a JPEG');
+    assert.equal(img.alt, '');
+    assert.ok(p.$('.preview').classList.contains('has-thumb'));
+    p.$('.kind-chip').click(); menuItems().find((b) => b.dataset.kind === 'watch').click();
+    assert.ok(p.$('.preview-img'), 'changing kind keeps the picture');
+    p.submit(); await until(() => p.$('.screen-saved'), 'saved');
+    const thumb = p.chrome.data[`thumb:${PIN_URL}`];
+    assert.ok(thumb && thumb.startsWith('data:image/jpeg'));
+    assert.ok(thumb.length < 120000, `small enough to store (${thumb.length} chars)`);
+  });
+
+  test('popup: on protected pages there is no picture, just the kind colour', async () => {
+    const p = await openPopup();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(p.$('.preview-img'), null);
+    assert.ok(p.$('.preview svg'), 'kind icon instead');
+  });
+
+  test('popup: the kind picker buds out of the chip and goes back into it', async () => {
+    const p = await openPopup();
+    const chip = p.$('.kind-chip'); chip.click();
+    const panel = document.querySelector('.kind-orbit');
+    assert.ok(document.getElementById('stash-goo'), 'goo filter for the stretching necks');
+    assert.ok(panel.querySelectorAll('.orbit-blob')[0].getAnimations().length > 0, 'circles animate out of the chip');
+    assert.equal(chip.getAttribute('aria-expanded'), 'true');
+    menuItems().find((b) => b.dataset.kind === 'buy').click();
+    assert.equal(menuItems().length, 0, 'menu leaves at once');
+    assert.equal(document.activeElement, chip, 'focus back on the chip');
+    assert.equal(chip.getAttribute('aria-expanded'), 'false');
+    await until(() => !document.body.contains(panel), 'panel removed after collapsing');
+    assert.equal(chip.textContent, 'Buy ▾');
+  });
 
   test('popup: save detects the kind, labels the note, and files into the chosen collection', async () => {
     const p = await openPopup();

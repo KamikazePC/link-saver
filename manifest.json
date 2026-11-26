@@ -4,7 +4,8 @@
   "version": "2.0.0",
   "description": "Save anything worth keeping and find it again without remembering where. Everything stays on your computer.",
   "minimum_chrome_version": "116",
-  "permissions": ["activeTab", "storage"],
+  "permissions": ["activeTab", "storage", "unlimitedStorage"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "background": {
     "service_worker": "background.js"
   },

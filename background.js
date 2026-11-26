@@ -34,7 +34,9 @@ async function quickSave(tab) {
   const check = Stash.checkSavable(tab);
   if (!check.ok) return flash(tab.id, 'error', `Can’t save this page. ${check.reason}`);
   try {
-    const result = await store.save({ url: check.url, title: check.title, kind: StashKinds.detectKind(check.url) });
+    // The shortcut grants activeTab too, so the picture is taken here as well.
+    const thumb = await Stash.capturePreview(chrome, tab.windowId);
+    const result = await store.save({ url: check.url, title: check.title, kind: StashKinds.detectKind(check.url), thumb });
     if (result.status === 'duplicate') return flash(tab.id, 'duplicate', `Already in your library, saved on ${Stash.formatDate(result.item.savedAt)}`);
     return flash(tab.id, 'saved', `Saved to your library as ${StashKinds.kindById(result.item.kind).label}`);
   } catch (err) {

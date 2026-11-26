@@ -6,6 +6,8 @@
   const { detectKind, KIND_IDS, kindById } = root.StashKinds;
 
   const KEY_PREFIX = 'link:';
+  const THUMB_PREFIX = 'thumb:';
+  const THUMB = Object.freeze({ width: 640, height: 400, quality: 0.72 });
   const COLLECTIONS_KEY = 'collections';
   const SCHEMA_KEY = 'schema';
   const SCHEMA = 2;
@@ -192,7 +194,7 @@
 
       // Saves a new link. A URL that's already saved is never saved twice:
       // returns { status: 'duplicate', item } instead of { status: 'saved', item }.
-      async save({ url, title, kind, collections, note, pinned } = {}, { now = new Date() } = {}) {
+      async save({ url, title, kind, collections, note, pinned, thumb } = {}, { now = new Date() } = {}) {
         const key = keyFor(url);
         const n = cleanNote(note);
         return call('save this page', async () => {
@@ -209,7 +211,9 @@
             visits: 0,
             savedAt: now.toISOString(),
           });
-          await area.set({ [key]: item });
+          // The save and its preview are written together, so there's never a half-saved pair.
+          const withThumb = typeof thumb === 'string' && thumb.startsWith('data:image/') ? { [THUMB_PREFIX + clean]: thumb } : {};
+          await area.set({ [key]: item, ...withThumb });
           return { status: 'saved', item };
         });
       },
@@ -244,22 +248,52 @@
         });
       },
 
-      // Deletes a save and returns it (for Undo), or null if it wasn't saved.
+      // Deletes a save (and its preview image) and returns it for Undo, or null if it wasn't saved.
+      // The preview rides along on the returned item as `thumb`, so restore() can put it back.
       async remove(url) {
         const key = keyFor(url);
+        const tkey = THUMB_PREFIX + key.slice(KEY_PREFIX.length);
         return call('delete this save', async () => {
-          const existing = await getItem(key);
-          await area.remove(key);
-          return existing;
+          const got = await area.get([key, tkey]);
+          const existing = got[key] ? normalizeItem(got[key]) : null;
+          await area.remove([key, tkey]);
+          return existing && got[tkey] ? { ...existing, thumb: got[tkey] } : existing;
         });
       },
 
-      // Puts back an item returned by remove() exactly as it was.
+      // Puts back an item returned by remove() exactly as it was, preview included.
       async restore(item) {
         const key = keyFor(item && item.url);
         return call('restore this save', async () => {
-          await area.set({ [key]: normalizeItem(item) });
+          const { thumb, ...rest } = item;
+          await area.set({ [key]: normalizeItem(rest), ...(thumb ? { [THUMB_PREFIX + key.slice(KEY_PREFIX.length)]: thumb } : {}) });
           return item;
+        });
+      },
+
+      // ---------- Page previews (a small JPEG of the page, captured when you save) ----------
+
+      async saveThumb(url, dataUrl) {
+        const key = keyFor(url);
+        if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return null;
+        return call('save the page preview', async () => {
+          await area.set({ [THUMB_PREFIX + key.slice(KEY_PREFIX.length)]: dataUrl });
+          return dataUrl;
+        });
+      },
+
+      async getThumb(url) {
+        const tkey = THUMB_PREFIX + keyFor(url).slice(KEY_PREFIX.length);
+        return call('load the page preview', async () => (await area.get(tkey))[tkey] || null);
+      },
+
+      // Every preview, keyed by normalized URL.
+      async thumbs() {
+        return call('load page previews', async () => {
+          const all = (await area.get(null)) || {};
+          const out = {};
+          for (const [k, v] of Object.entries(all)) if (k.startsWith(THUMB_PREFIX)) out[k.slice(THUMB_PREFIX.length)] = v;
+          return out;
         });
       },
 
@@ -334,9 +368,98 @@
 
       // True if a chrome.storage change touched saves or collections.
       isLibraryChange(changes) {
-        return Object.keys(changes || {}).some((k) => k.startsWith(KEY_PREFIX) || k === COLLECTIONS_KEY);
+        return Object.keys(changes || {}).some((k) => k.startsWith(KEY_PREFIX) || k.startsWith(THUMB_PREFIX) || k === COLLECTIONS_KEY);
       },
     };
+  }
+
+  // ---------- Page preview capture ----------
+
+  // Shrinks a full-size screenshot (data URL) to a 640×400 JPEG cropped from the top of the page.
+  // Works in pages (canvas) and in the service worker (OffscreenCanvas). Returns null on failure.
+  // Gives up after `timeout` ms (returns null), so a stuck image decoder can never hang a save.
+  function makeThumb(dataUrl, opts = {}) {
+    const { timeout = 3000 } = opts;
+    return Promise.race([shrink(dataUrl, opts), new Promise((res) => setTimeout(() => res(null), timeout))]);
+  }
+  async function shrink(dataUrl, { width = THUMB.width, height = THUMB.height, quality = THUMB.quality } = {}) {
+    try {
+      // Accepts a data URL (a screenshot) or a Blob (an image downloaded from the site).
+      const blob = typeof dataUrl === 'string' ? await (await fetch(dataUrl)).blob() : dataUrl;
+      const bmp = await createImageBitmap(blob);
+      const scale = width / bmp.width;
+      const srcH = Math.min(bmp.height, Math.round(height / scale));
+      const outH = Math.round(srcH * scale);
+      if (typeof OffscreenCanvas !== 'undefined') {
+        const c = new OffscreenCanvas(width, outH);
+        c.getContext('2d').drawImage(bmp, 0, 0, bmp.width, srcH, 0, 0, width, outH);
+        const out = await c.convertToBlob({ type: 'image/jpeg', quality });
+        return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(out); });
+      }
+      const c = document.createElement('canvas'); c.width = width; c.height = outH;
+      c.getContext('2d').drawImage(bmp, 0, 0, bmp.width, srcH, 0, 0, width, outH);
+      return c.toDataURL('image/jpeg', quality);
+    } catch (err) {
+      console.warn('Stash: could not make a page preview', err);
+      return null;
+    }
+  }
+
+  // Takes a picture of the visible part of the current tab. Needs the activeTab grant, which Chrome
+  // gives when you click the toolbar button or use a shortcut. Fails quietly on pages Chrome protects.
+  // ---------- Preview images for older saves (the picture a site shares for link previews) ----------
+
+  // Finds the site's share image (og:image, twitter:image or image_src) in a page's HTML.
+  function previewImageFrom(html, pageUrl) {
+    let doc;
+    try { doc = new DOMParser().parseFromString(String(html || ''), 'text/html'); } catch { return null; }
+    const pick = [
+      'meta[property="og:image:secure_url"]', 'meta[property="og:image"]', 'meta[name="og:image"]',
+      'meta[name="twitter:image"]', 'meta[name="twitter:image:src"]', 'meta[property="twitter:image"]', 'link[rel="image_src"]',
+    ];
+    for (const sel of pick) {
+      const el = doc.querySelector(sel);
+      const raw = el && (el.getAttribute('content') || el.getAttribute('href'));
+      if (!raw) continue;
+      try {
+        const u = new URL(raw.trim(), pageUrl);
+        if (u.protocol === 'https:' || u.protocol === 'http:') return u.href;
+      } catch { /* try the next one */ }
+    }
+    return null;
+  }
+
+  // Downloads a save's share image and shrinks it to a preview. Needs host access (asked for once,
+  // removed again afterwards). Returns a data URL, or null if the site has none or doesn't answer.
+  async function fetchPreview(pageUrl, { fetchFn = (u, o) => fetch(u, o), timeout = 8000 } = {}) {
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = setTimeout(() => ctl && ctl.abort(), timeout);
+    try {
+      const page = await fetchFn(pageUrl, { credentials: 'omit', redirect: 'follow', signal: ctl && ctl.signal });
+      if (!page.ok) return null;
+      const imgUrl = previewImageFrom(await page.text(), page.url || pageUrl);
+      if (!imgUrl) return null;
+      const img = await fetchFn(imgUrl, { credentials: 'omit', signal: ctl && ctl.signal });
+      if (!img.ok) return null;
+      const blob = await img.blob();
+      if (!/^image\//.test(blob.type) || blob.size > 8 * 1024 * 1024) return null;
+      return await makeThumb(blob);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function capturePreview(chromeApi, windowId) {
+    try {
+      if (!chromeApi.tabs || !chromeApi.tabs.captureVisibleTab) return null;
+      const shot = await chromeApi.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: 80 });
+      return shot ? await makeThumb(shot) : null;
+    } catch (err) {
+      console.warn('Stash: could not capture the page', err);
+      return null;
+    }
   }
 
   // ---------- Search and filters ----------
@@ -448,7 +571,7 @@
   }
 
   root.Stash = {
-    KEY_PREFIX, COLLECTIONS_KEY, SCHEMA_KEY, SCHEMA, LIMITS, ValidationError, StorageError,
+    KEY_PREFIX, THUMB_PREFIX, THUMB, makeThumb, capturePreview, previewImageFrom, fetchPreview, COLLECTIONS_KEY, SCHEMA_KEY, SCHEMA, LIMITS, ValidationError, StorageError,
     normalizeUrl, checkSavable, cleanNote, cleanCollectionName, normalizeItem, migrate, createStore,
     fold, hostOf, search, searchWithMatches, describeMatch, filterItems, summarize, kindMix,
     formatDate, formatMonth, visitsText, monthOf,

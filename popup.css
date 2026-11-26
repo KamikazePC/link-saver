@@ -19,6 +19,14 @@ body { width: 360px; }
   transition-property: background-color; transition-duration: 200ms; transition-timing-function: ease;
 }
 .preview .kind-chip { position: absolute; left: 12px; top: 12px; border-width: 1.5px; }
+/* With a page picture, the picture fills the tile and the kind colour stays as a strip along the bottom. */
+.preview.has-thumb { place-items: stretch; overflow: hidden; }
+.preview-img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.preview.has-thumb::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 6px;
+  background: var(--kind); border-top: 1px solid #111111;
+  transition-property: background-color; transition-duration: 200ms; transition-timing-function: ease;
+}
 .saved-badge {
   position: absolute; right: 12px; bottom: 12px; padding: 5px 12px;
   border: 2px solid #111111; border-radius: var(--r-pill); background: #FFFFFF; color: #111111;

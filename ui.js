@@ -131,6 +131,138 @@
   }
   function closeOpenMenu() { if (openMenu.current) openMenu.current(false); }
 
+  // ---------- Kind picker: a cluster of circles that buds out of the chip ----------
+  // Resting layout: the current kind in the centre, the other six in a ring around it.
+  // Opening: every circle starts inside the chip and pulls away from it; a "goo" filter draws the
+  // stretching necks between circles until they separate. Closing runs the other way, faster.
+  // Same keyboard and screen-reader contract as openMenu: role="menu", menuitemradio, arrows, Esc.
+  const ORBIT = { size: 64, ring: 76, open: 200, stagger: 15, close: 160 };
+  // Ring slots, clockwise from top-left: TL, TR, R, BR, BL, L (a hexagon with flat left/right sides).
+  const RING_ANGLES = [240, 300, 0, 60, 120, 180];
+
+  function ensureGoo() {
+    if (document.getElementById('stash-goo')) return;
+    const s = svg('<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute"><filter id="stash-goo"><feGaussianBlur in="SourceGraphic" stdDeviation="7" result="b"/><feColorMatrix in="b" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/></filter></svg>');
+    document.body.append(s);
+  }
+
+  function openKindPicker(anchor, { current, onSelect, label = 'Kind' }) {
+    // Tapping the chip again while the picker is open closes it instead of reopening it.
+    if (openKindPicker.active && openKindPicker.active.anchor === anchor) { openKindPicker.active.close(true); return null; }
+    closeOpenMenu();
+    const { KINDS: kinds } = root.StashKinds;
+    const D = ORBIT.size, R = ORBIT.ring;
+    const W = 2 * R + D, H = Math.round(2 * R * Math.sin(Math.PI / 3) + D);
+    const others = kinds.filter((k) => k.id !== current);
+    const pos = new Map([[current, { x: 0, y: 0 }]]);
+    others.forEach((k, i) => { const a = (RING_ANGLES[i] * Math.PI) / 180; pos.set(k.id, { x: Math.round(R * Math.cos(a)), y: Math.round(R * Math.sin(a)) }); });
+    // Centre first, then the ring in reading order around the circle.
+    const order = [current, ...others.map((k) => k.id)];
+    const place = (el, id) => { const p = pos.get(id); el.style.left = `${W / 2 + p.x - D / 2}px`; el.style.top = `${H / 2 + p.y - D / 2}px`; };
+
+    // Fixed width so a longer caption never re-centres (shifts) the circles while you hover.
+    const panel = h('div', { class: 'kind-orbit', style: `width:${W + 40}px` });
+    const stage = h('div', { class: 'orbit-stage', style: `width:${W}px;height:${H}px` });
+    const goo = h('div', { class: 'orbit-goo', 'aria-hidden': 'true' });
+    const items = h('div', { class: 'orbit-items', role: 'menu', 'aria-label': label });
+    const caption = h('p', { class: 'orbit-caption', 'aria-hidden': 'true' });
+    const blobs = new Map(), buttons = [];
+    for (const k of kinds) {
+      const blob = h('span', { class: 'orbit-blob', dataset: { kind: k.id } }); place(blob, k.id); blobs.set(k.id, blob); goo.append(blob);
+      const b = h('button', {
+        type: 'button', class: `orbit-item${k.id === current ? ' is-current' : ''}`, role: 'menuitemradio', 'aria-checked': String(k.id === current), tabindex: '-1', dataset: { kind: k.id },
+        onclick: () => { onSelect(k.id); close(true, k.id); },
+        onfocus: () => setCaption(k), onpointerenter: () => setCaption(k),
+      }, svg(root.StashKinds.kindIcon(k.id, 20)), h('span', { class: 'orbit-label' }, k.label), h('span', { class: 'sr-only' }, `, ${k.examples}`));
+      place(b, k.id); buttons.push(b); items.append(b);
+    }
+    function setCaption(k) { caption.replaceChildren(h('strong', {}, k.label), ` · ${k.examples}`); }
+    stage.append(goo, items); panel.append(stage, caption); document.body.append(panel);
+    setCaption(kinds.find((k) => k.id === current) || kinds[0]);
+
+    // Below the chip, kept inside the window.
+    const r = anchor.getBoundingClientRect();
+    const left = Math.max(8, Math.min(r.left - 8, window.innerWidth - panel.offsetWidth - 8));
+    const top = Math.max(8, Math.min(r.bottom + 8, window.innerHeight - panel.offsetHeight - 8));
+    panel.style.left = `${left}px`; panel.style.top = `${top}px`;
+    const s = stage.getBoundingClientRect();
+    // Offset from each circle's resting centre back to the chip's centre.
+    const fromChip = (id) => { const p = pos.get(id); return { x: r.left + r.width / 2 - (s.left + W / 2 + p.x), y: r.top + r.height / 2 - (s.top + H / 2 + p.y) }; };
+
+    const reduce = reducedMotion();
+    const easeOut = 'cubic-bezier(0.23, 1, 0.32, 1)', easeInOut = 'cubic-bezier(0.77, 0, 0.175, 1)';
+    const running = [];
+    if (reduce || !panel.animate) {
+      goo.hidden = true;
+      if (panel.animate) running.push(panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' }));
+    } else {
+      ensureGoo();
+      order.forEach((id, i) => {
+        const o = fromChip(id), delay = i * ORBIT.stagger;
+        const travel = [{ transform: `translate(${o.x}px, ${o.y}px) scale(0.35)` }, { transform: 'none' }];
+        running.push(blobs.get(id).animate(travel, { duration: ORBIT.open, delay, easing: easeOut, fill: 'backwards' }));
+        // The crisp circle (outline, icon, label) takes over once the blob has separated.
+        const btn = buttons.find((b) => b.dataset.kind === id);
+        running.push(btn.animate([{ ...travel[0], opacity: 0 }, { opacity: 0, offset: 0.65 }, { transform: 'none', opacity: 1 }], { duration: ORBIT.open, delay, easing: easeOut, fill: 'backwards' }));
+      });
+      const total = ORBIT.open + (order.length - 1) * ORBIT.stagger;
+      running.push(goo.animate([{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: total + 60, fill: 'forwards' }));
+      running.push(panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' }));
+    }
+
+    anchor.setAttribute('aria-expanded', 'true');
+    const focusAt = (i) => buttons[(i + buttons.length) % buttons.length].focus();
+    focusAt(Math.max(0, buttons.findIndex((b) => b.dataset.kind === current)));
+    // Arrows walk the kinds in their usual order (Read, Watch, Look…), whatever the layout.
+    function onKey(e) {
+      const i = buttons.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); focusAt(i + 1); }
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); focusAt(i - 1); }
+      else if (e.key === 'Home') { e.preventDefault(); focusAt(0); }
+      else if (e.key === 'End') { e.preventDefault(); focusAt(-1); }
+      else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); close(true); }
+    }
+    function onDown(e) { if (!panel.contains(e.target) && e.target !== anchor) close(false); }
+    let closed = false;
+    function close(restoreFocus = true, picked = null) {
+      if (closed) return; closed = true;
+      if (openKindPicker.active && openKindPicker.active.close === close) openKindPicker.active = null;
+      document.removeEventListener('keydown', onKey, true); document.removeEventListener('pointerdown', onDown, true);
+      anchor.setAttribute('aria-expanded', 'false'); openMenu.current = null;
+      for (const a of running) a.cancel();
+      // The menu leaves the accessibility tree at once; only the decorative goo plays out.
+      items.remove(); caption.remove();
+      if (restoreFocus) anchor.focus();
+      if (reduce || !panel.animate || !document.body.contains(anchor)) {
+        if (reduce && panel.animate) panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' }).onfinish = () => panel.remove();
+        else panel.remove();
+        return;
+      }
+      const a2 = anchor.getBoundingClientRect(); // the chip may have changed width
+      const back = (id) => { const p = pos.get(id), sx = s.left + W / 2 + p.x, sy = s.top + H / 2 + p.y; return { x: a2.left + a2.width / 2 - sx, y: a2.top + a2.height / 2 - sy }; };
+      goo.animate([{ opacity: 1 }], { duration: 1, fill: 'forwards' });
+      let last = null;
+      // The picked kind swells and goes home last, so it is the one that becomes the chip.
+      const ids = picked ? [...order.filter((id) => id !== picked), picked] : order.slice().reverse();
+      ids.forEach((id, i) => {
+        const o = back(id), isPick = id === picked;
+        last = blobs.get(id).animate([
+          { transform: 'none' },
+          ...(isPick ? [{ transform: 'scale(1.12)', offset: 0.3 }] : []),
+          { transform: `translate(${o.x}px, ${o.y}px) scale(0.35)` },
+        ], { duration: ORBIT.close, delay: i * 10, easing: easeInOut, fill: 'forwards' });
+      });
+      last.onfinish = () => panel.remove();
+      // Never leave a stray panel if a frame is dropped or the animation is interrupted.
+      setTimeout(() => panel.remove(), ORBIT.close + ids.length * 10 + 120);
+    }
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onDown, true);
+    openMenu.current = close;
+    openKindPicker.active = { anchor, close };
+    return { panel, close };
+  }
+
   // ---------- Motion helpers ----------
   const reducedMotion = () => !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
@@ -148,5 +280,5 @@
     }
   }
 
-  root.StashUI = { h, svg, icon, kindChip, kindTile, kindLabel, folderTile, summarizeKinds, createToaster, openMenu, closeOpenMenu, flip, reducedMotion };
+  root.StashUI = { h, svg, icon, kindChip, kindTile, kindLabel, folderTile, summarizeKinds, createToaster, openMenu, closeOpenMenu, openKindPicker, flip, reducedMotion };
 })(globalThis);

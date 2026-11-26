@@ -176,6 +176,33 @@ button.chip { cursor: pointer; }
 .menu .sub { display: block; font-size: 12px; color: var(--muted); }
 .menu hr { border: 0; border-top: 1px solid var(--line); opacity: 0.4; margin: 4px 6px; }
 
+/* ---------- Kind picker: a cluster of circles (current kind in the centre, six around it) ---------- */
+/* No panel: the circles float over the page, as in the sketch. Only the caption gets a pill. */
+.kind-orbit { position: fixed; z-index: 30; display: grid; justify-items: center; gap: 12px; }
+.orbit-stage { position: relative; }
+.orbit-goo { position: absolute; inset: 0; filter: url(#stash-goo); pointer-events: none; opacity: 0; }
+.orbit-blob, .orbit-item { position: absolute; width: 64px; height: 64px; border-radius: 50%; }
+.orbit-blob { background: var(--kind); }
+.orbit-item {
+  display: grid; place-content: center; justify-items: center; gap: 2px; padding: 0;
+  border: 1px solid #111111; background: var(--grain-soft) var(--kind); color: var(--on-kind);
+  font-size: 12px; font-weight: 700; line-height: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.orbit-item.is-current { border-width: 2.5px; }
+.orbit-item:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.orbit-caption {
+  max-width: 100%; padding: 4px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid var(--line); border-radius: var(--r-pill);
+  background: var(--control); font-size: 12px; line-height: 16px; color: var(--muted); text-align: center;
+}
+.orbit-caption strong { color: var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .orbit-item { transition-property: scale; transition-duration: 120ms; transition-timing-function: ease-out; }
+  .orbit-item:active { scale: 0.96; }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .orbit-item:hover { scale: 1.06; }
+}
+
 /* ---------- Folder tile (a collection: paper folder, kind-coloured stack inside) ---------- */
 .folder {
   position: relative; display: block; width: 100%; aspect-ratio: 220 / 156; padding: 0;

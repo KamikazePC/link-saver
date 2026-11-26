@@ -11,7 +11,14 @@
     const { chrome } = deps;
     const store = S.createStore(chrome.storage && chrome.storage.local);
     const prefs = deps.prefs || null;
-    let items = [], collections = [], loaded = false, loadError = null;
+    let items = [], collections = [], thumbs = {}, loaded = false, loadError = null;
+    // A page picture if one was captured, otherwise the kind colour and icon.
+    const pictureOr = (item, cls, iconSize) => {
+      const el = h('div', { class: cls, dataset: { kind: item.kind } });
+      if (thumbs[item.url]) { el.classList.add('has-thumb'); el.append(h('img', { src: thumbs[item.url], alt: '', loading: 'lazy', decoding: 'async' })); }
+      else el.append(U.svg(K.kindIcon(item.kind, iconSize)));
+      return el;
+    };
     let route = parseRoute(deps.useHash ? root.location.hash : (deps.initialRoute || '#/'));
     let openSheet = null; // url of the save opened in a collection stack
     let showAllSites = false, showAllMonths = false;
@@ -80,6 +87,7 @@
     async function load() {
       try {
         [items, collections] = await Promise.all([store.list(), store.listCollections()]);
+        try { thumbs = await store.thumbs(); } catch (err) { thumbs = {}; console.warn('Stash: page previews unavailable', err); }
         loadError = null;
       } catch (err) { console.error('Stash: could not load the library', err); loadError = err.message; }
       loaded = true;
@@ -141,6 +149,7 @@
       const week = items.filter((i) => Date.now() - new Date(i.savedAt).getTime() < 7 * 86400000).length;
       const pinned = items.filter((i) => i.pinned).sort((a, b) => b.visits - a.visits || String(b.savedAt).localeCompare(String(a.savedAt)));
       const parts = [h('div', { class: 'page-head' }, h('h1', { class: 'display' }, 'Your library'), h('p', { class: 'mono muted' }, `${items.length} ${items.length === 1 ? 'save' : 'saves'} · ${week} this week`))];
+      const banner = picturesBanner(); if (banner) parts.push(banner);
       if (pinned.length) parts.push(sectionHead('★ Pinned', 'most opened first'), itemsBlock(pinned, 'grid'));
       parts.push(sectionHead('Collections', String(collections.length), newCollectionLink()));
       if (collections.length) parts.push(h('div', { class: 'folders' }, collections.map(folderFor)));
@@ -236,7 +245,7 @@
       const head = h('button', { type: 'button', class: 'sheet-head', 'aria-expanded': String(isOpen), 'aria-controls': bodyId, dataset: { url: item.url } },
         U.kindChip(item.kind, { class: 'chip on-white' }), h('span', { class: 'sheet-title' }, item.title), h('span', { class: 'sheet-site' }, S.hostOf(item.url)), h('span', { class: 'mono' }, S.formatDate(item.savedAt)));
       head.addEventListener('click', () => toggleSheet(item.url, head.closest('.sheet-stack')));
-      const preview = h('div', { class: 'sheet-preview' }); preview.append(U.svg(K.kindIcon(item.kind, 44)));
+      const preview = pictureOr(item, 'sheet-preview', 44);
       const body = h('div', { class: 'sheet-body', id: bodyId, hidden: !isOpen },
         h('div', { class: 'sheet-details' },
           item.note ? h('p', { class: 'sheet-note' }, `“${item.note}”`) : h('p', { class: 'sheet-note muted-on-kind' }, 'No note yet. Use Edit to add one.'),
@@ -274,7 +283,7 @@
     }
 
     function card(item) {
-      const preview = h('div', { class: 'card-preview', dataset: { kind: item.kind } }); preview.append(U.svg(K.kindIcon(item.kind, 44)));
+      const preview = pictureOr(item, 'card-preview', 44);
       const more = h('button', { type: 'button', class: 'icon-btn round more', 'aria-label': `More actions for “${item.title}”`, 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => actionsMenu(more, item) }, U.icon('more'));
       const meta = item.visits ? S.visitsText(item.visits) : `Saved ${S.formatDate(item.savedAt)}`;
       const bar = h('div', { class: 'card-actions' },
@@ -296,7 +305,7 @@
     function resultRow({ item, matchedIn, terms }) {
       const more = h('button', { type: 'button', class: 'icon-btn round more', 'aria-label': `More actions for “${item.title}”`, 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => actionsMenu(more, item) }, U.icon('more'));
       return h('div', { class: 'row-item', dataset: { url: item.url } },
-        U.kindTile(item.kind, 56),
+        thumbs[item.url] ? pictureOr(item, 'row-thumb', 28) : U.kindTile(item.kind, 56),
         h('div', { class: 'row-text' },
           h('a', { class: 'row-title', href: item.url, target: '_blank', rel: 'noopener noreferrer', dataset: { save: item.url } }, marked(item.title, terms)),
           h('p', { class: 'row-meta' }, `${S.hostOf(item.url)} · saved ${S.formatDate(item.savedAt)} · ${S.visitsText(item.visits).toLowerCase()}`),
@@ -411,6 +420,66 @@
           h('li', { class: 'stagger' }, h('span', { class: 'num' }, '3'), h('strong', {}, 'Press Alt+Shift+K'), h('span', { class: 'muted' }, 'Saves straight away, no popup.'))),
         h('p', { class: 'caps' }, 'Everything gets a colour for what it is'),
         h('div', { class: 'chips center' }, K.KINDS.map((k) => U.kindChip(k.id)))));
+    }
+
+    // ---------- Pictures for older saves ----------
+    // Saves made before page previews existed have no picture. With the user's OK, Stash downloads the
+    // image each site shares for link previews, then gives the site access back to Chrome.
+    const BACKFILL_KEY = 'stash:picturesDismissed';
+    let backfill = null; // { done, total, added, stopped, finished }
+    function missingPictures() { return items.filter((i) => !thumbs[i.url]); }
+
+    function picturesBanner() {
+      const missing = missingPictures();
+      if (backfill && !backfill.finished) {
+        const stop = h('button', { type: 'button', class: 'btn btn-small', onclick: () => { backfill.stopped = true; stop.disabled = true; stop.textContent = 'Stopping…'; } }, 'Stop');
+        return h('div', { class: 'banner', role: 'status' },
+          h('div', { class: 'banner-text' }, h('strong', {}, `Adding pictures… ${backfill.done} of ${backfill.total}`),
+            h('span', { class: 'muted' }, `${backfill.added} added so far. You can keep browsing.`)),
+          h('progress', { max: String(backfill.total), value: String(backfill.done), 'aria-label': 'Pictures added' }), stop);
+      }
+      if (backfill && backfill.finished) {
+        const none = backfill.done - backfill.added;
+        return h('div', { class: 'banner', role: 'status' },
+          h('div', { class: 'banner-text' }, h('strong', {}, `Added ${backfill.added} ${backfill.added === 1 ? 'picture' : 'pictures'}.`),
+            none ? h('span', { class: 'muted' }, `${none} ${none === 1 ? 'site doesn’t' : 'sites don’t'} share a preview image. They get a picture next time you open the Stash popup on that page.`) : null),
+          h('button', { type: 'button', class: 'icon-btn round', 'aria-label': 'Close message', onclick: () => { backfill = null; renderMain(); } }, '×'));
+      }
+      if (!missing.length || readPref(BACKFILL_KEY)) return null;
+      return h('div', { class: 'banner' },
+        h('div', { class: 'banner-text' },
+          h('strong', {}, `${missing.length} ${missing.length === 1 ? 'save doesn’t' : 'saves don’t'} have a picture yet.`),
+          h('span', { class: 'muted' }, 'Stash can download the preview image each site shares. Chrome will ask to let Stash read those sites; access is removed again as soon as it’s done.')),
+        h('button', { type: 'button', class: 'btn btn-primary btn-small', onclick: startBackfill }, 'Add pictures'),
+        h('button', { type: 'button', class: 'link-btn', onclick: () => { writePref(BACKFILL_KEY, '1'); renderMain(); } }, 'Not now'));
+    }
+
+    async function startBackfill() {
+      const origins = ['https://*/*', 'http://*/*'];
+      let granted = false;
+      try { granted = await chrome.permissions.request({ origins }); } catch (err) { console.warn('Stash: permission request failed', err); }
+      if (!granted) { toaster.show('Pictures weren’t added. Chrome didn’t give Stash access to the sites.'); return; }
+      const todo = missingPictures();
+      backfill = { done: 0, total: todo.length, added: 0, stopped: false, finished: false };
+      renderMain();
+      const fetchFn = deps.fetch || ((u, o) => root.fetch(u, o));
+      let next = 0;
+      async function worker() {
+        while (next < todo.length && !backfill.stopped) {
+          const item = todo[next++];
+          const thumb = await S.fetchPreview(item.url, { fetchFn });
+          if (thumb) {
+            try { await store.saveThumb(item.url, thumb); thumbs[item.url] = thumb; backfill.added += 1; } catch (err) { console.warn('Stash: could not store a picture', err); }
+          }
+          backfill.done += 1;
+          if (route.type === 'home' && !route.q) renderMain(); else renderAll();
+        }
+      }
+      await Promise.all([worker(), worker(), worker()]);
+      backfill.finished = true;
+      try { await chrome.permissions.remove({ origins }); } catch { /* already removed */ }
+      announce(`Added ${backfill.added} pictures.`);
+      renderAll();
     }
 
     function readPref(k) { try { return prefs && prefs.getItem(k); } catch { return null; } }

@@ -34,10 +34,16 @@ folder also loads in Edge, Brave and other Chromium browsers.
 - **On pages that can't be saved** (Chrome settings, the Web Store, local files) the popup becomes
   a finder: search your library or open a pinned save.
 
+- **Page previews.** When you open the popup (or press Alt+Shift+K), Stash takes a picture of the
+  visible part of the page and keeps a small copy (640×400 JPEG, about 30–60 KB) with the save.
+  Cards, search results and open collections show it, with the kind colour kept as a strip along
+  the bottom. Pages Chrome protects, and saves from before this version, show the kind colour and
+  icon instead. Deleting a save deletes its picture; Undo brings both back.
+
 ### Coming in phase 2
 
 Right-click to save a link or image without opening it, address-bar search ("stash" + a word),
-page previews and highlighted quotes, dragging saves into folders, and export.
+highlighted quotes, dragging saves into folders, and export.
 
 ## Upgrading from Link Saver 1.x
 
@@ -49,10 +55,11 @@ tags go away. This happens once and is safe to repeat.
 
 | Permission | Why it's needed |
 |---|---|
-| `activeTab` | Read the address and title of the tab you're on, **only** when you click the toolbar button or use a shortcut. No access to any other tab, and no access to page content. |
+| `activeTab` | Read the address and title of the tab you're on, and take its preview picture, **only** when you click the toolbar button or use a shortcut. No access to any other tab. |
 | `storage` | Keep your library on this computer. |
+| `unlimitedStorage` | Room for the preview pictures. Without it Chrome caps the library at 10 MB, roughly 200 saves with pictures. Shows no warning when installing. |
 
-No host permissions, no content scripts and no network requests.
+No host permissions, no content scripts and no network requests. Pictures never leave your computer.
 
 ## Install (load unpacked)
 

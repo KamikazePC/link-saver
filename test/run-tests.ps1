@@ -41,8 +41,8 @@ if ($dom -notmatch '<p id="summary"[^>]*>([^<]*)</p>') {
 }
 $summary = $Matches[1]
 
-[regex]::Matches($dom, '<li class="(pass|fail)">([^<]*)</li>') | ForEach-Object {
-  $color = if ($_.Groups[1].Value -eq 'pass') { 'Green' } else { 'Red' }
+[regex]::Matches($dom, '<li class="(pass|fail|skip)">([^<]*)</li>') | ForEach-Object {
+  $color = switch ($_.Groups[1].Value) { 'pass' { 'Green' } 'skip' { 'Yellow' } default { 'Red' } }
   Write-Host ([System.Net.WebUtility]::HtmlDecode($_.Groups[2].Value)) -ForegroundColor $color
 }
 Write-Host ''

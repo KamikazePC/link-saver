@@ -5,7 +5,6 @@
   const S = root.Stash, K = root.StashKinds, U = root.StashUI;
   const { h } = U;
   const DRAFT_KEY = 'stash:draft';
-  const LAST_COLLECTION_KEY = 'stash:lastCollection';
 
   // deps: { chrome, drafts (localStorage-like), close() }
   async function mount(container, deps) {
@@ -175,14 +174,14 @@
 
     function renderSave({ loadError, restored } = {}) {
       const draft = drafts.read(DRAFT_KEY);
-      const last = drafts.raw(LAST_COLLECTION_KEY);
       const base = restored || (draft && draft.url === check.url ? draft : null);
       const state = {
         url: check.url,
         title: (base && base.title) || check.title,
         kind: (base && base.kind) || K.detectKind(check.url),
         note: (base && base.note) || '',
-        collections: base ? (base.collections || []).filter((id) => collections.some((c) => c.id === id)) : (last && collections.some((c) => c.id === last) ? [last] : []),
+        // Nothing is picked for a new save: a collection is always the user's choice.
+        collections: base ? (base.collections || []).filter((id) => collections.some((c) => c.id === id)) : [],
         pinned: !!(base && base.pinned),
         thumb: (restored && restored.thumb) || null,
       };
@@ -195,10 +194,9 @@
       const pcard = previewCard(state, { onKind: sync });
       const form = h('form', { class: 'stack-form', novalidate: true },
         pcard,
-        h('p', { class: 'mono muted hint' }, `Detected as ${U.kindLabel(state.kind)} from the address. Change it with the chip.`),
         note.el,
         collectionPicker(state, sync),
-        h('div', { class: 'row' }, pinToggle(state, sync), h('span', { class: 'mono muted' }, 'Ctrl+Enter saves · Esc closes')),
+        h('div', { class: 'row' }, pinToggle(state, sync)),
         h('p', { class: 'status', role: 'status' }),
         submit);
       form.addEventListener('submit', async (e) => {
@@ -209,7 +207,6 @@
           const result = await store.save({ url: state.url, title: state.title, kind: state.kind, note: state.note, collections: state.collections, pinned: state.pinned, thumb: state.thumb });
           if (result.status === 'duplicate') { drafts.clear(DRAFT_KEY); return renderAlready(result.item, 'This page was already in your library, so nothing was copied.'); }
           drafts.clear(DRAFT_KEY);
-          if (state.collections.length) drafts.setRaw(LAST_COLLECTION_KEY, state.collections[0]);
           total += 1;
           return renderSaved(result.item, state);
         } catch (err) {
@@ -250,7 +247,7 @@
       });
       screen('saved', art,
         h('h1', { class: 'headline' }, cid ? `Filed in ${name}` : 'Saved to your library'),
-        h('p', { class: 'mono muted' }, `${count} ${count === 1 ? 'save' : 'saves'}${cid ? ` in ${name}` : ''} · Esc closes this`),
+        h('p', { class: 'mono muted' }, `${count} ${count === 1 ? 'save' : 'saves'}${cid ? ` in ${name}` : ''}`),
         h('p', { class: 'status', role: 'status' }),
         h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn', onclick: () => openLibrary(cid ? `#/collection/${cid}` : '') }, 'Open library'), undo));
       undo.focus();

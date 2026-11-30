@@ -52,8 +52,27 @@
     assert.equal(folders.length, 2);
     assert.includes(folders[0].textContent, 'Rebrand inspo'); assert.includes(folders[0].textContent, '3 saves');
     assert.equal(folders[0].getAttribute('href'), '#/collection/c1');
-    assert.ok(folders[0].querySelector('.sheet[data-kind="look"]'), 'stack shows the kinds inside');
+    assert.ok(folders[0].querySelector('.folder-page[data-kind="look"]'), 'stack shows the kinds inside');
     assert.includes(l.$('.side-row[href="#/kind/look"]').textContent, '2');
+    l.done();
+  });
+
+  test('library: a folder opens in 3D: layers back to front, each sheet with its own lean, closed until opened', async () => {
+    const l = await openLibrary();
+    const folder = l.$('.folder');
+    const rig = folder.querySelector('.rig');
+    assert.deepEqual([...rig.children].map((c) => c.className), ['panel', 'folder-page', 'folder-page', 'folder-page', 'shade', 'front'], 'drawn in folder order');
+    assert.ok(rig.querySelector('.panel .back') && rig.querySelector('.panel .tab'), 'back and tab hinge together');
+    const pose = (el) => getComputedStyle(el).getPropertyValue('--o').trim();
+    assert.equal(pose(folder), '0', 'closed at rest');
+    assert.ok(getComputedStyle(rig).perspective !== 'none', 'the rig carries the perspective');
+    const sheets = [...rig.querySelectorAll('.folder-page')];
+    assert.deepEqual(sheets.map((s) => getComputedStyle(s).getPropertyValue('--lean').trim()), ['26deg', '-11deg', '-30deg']);
+    assert.deepEqual(sheets.map((s) => getComputedStyle(s).marginTop), ['0px', '0px', '0px'], 'the collection stack’s overlap never reaches folder pages');
+    folder.classList.add('is-open');
+    assert.equal(pose(folder), '1', 'open pose switched on');
+    // The popup's Saved picture is a plain folder, so it never opens on hover or focus.
+    assert.equal(StashUI.folderTile({ name: 'Recipes', count: 2, kinds: ['buy'] }).tagName, 'DIV');
     l.done();
   });
 
@@ -129,7 +148,7 @@
     assert.equal(card.querySelector('.chip[data-kind]').textContent, 'Buy');
     const a = card.querySelector('.card-title');
     assert.equal(a.target, '_blank'); assert.equal(a.title, 'Linen overshirt');
-    assert.equal(card.querySelector('.more').getAttribute('aria-label'), 'More actions for “Linen overshirt”');
+    assert.equal(card.querySelector('.card-actions').getAttribute('aria-label'), 'Actions for “Linen overshirt”');
     a.click();
     await until(() => l.chrome.data['link:https://site4.example/p4'].visits === 1, 'visit counted');
     l.done();
@@ -205,10 +224,28 @@
     l.done();
   });
 
-  test('library: delete from the ⋯ menu shows an Undo message that stays until closed', async () => {
+  const cardFor = (l, url) => l.$$('.card').find((c) => c.dataset.url === url);
+  const action = (l, url, name) => [...cardFor(l, url).querySelectorAll('.card-actions .pill-action')].find((b) => b.textContent.trim() === name);
+
+  test('library: each card has one set of actions (no ⋯ menu), reachable by keyboard', async () => {
     const l = await openLibrary();
-    l.$$('.card').find((c) => c.dataset.url === 'https://site4.example/p4').querySelector('.more').click();
-    menuItem('Delete').click();
+    const card = cardFor(l, 'https://site4.example/p4');
+    assert.equal(card.querySelector('.more'), null, 'no ⋯ button');
+    assert.deepEqual([...card.querySelectorAll('.card-actions .pill-action')].map((b) => b.textContent.trim()), ['Open', 'Pin', 'Edit', 'Delete']);
+    assert.equal(action(l, 'https://site4.example/p4', 'Pin').getAttribute('aria-label'), 'Pin “Linen overshirt”');
+    assert.equal(action(l, 'https://site4.example/p4', 'Pin').tabIndex, 0, 'Pin, Edit and Delete are in the tab order');
+    assert.equal(action(l, 'https://site4.example/p4', 'Open').tabIndex, -1, 'Open duplicates the title link');
+    action(l, 'https://site4.example/p4', 'Pin').focus();
+    // Headless runs can freeze CSS transitions, so check focus rather than the bar's live opacity
+    // (library.css reveals the bar with .card:focus-within).
+    assert.equal(document.activeElement, action(l, 'https://site4.example/p4', 'Pin'));
+    assert.ok(card.matches(':focus-within'), 'card counts as focused, which reveals the bar');
+    l.done();
+  });
+
+  test('library: Delete on a card shows an Undo message that stays until closed', async () => {
+    const l = await openLibrary();
+    action(l, 'https://site4.example/p4', 'Delete').click();
     await until(() => !l.chrome.data['link:https://site4.example/p4'], 'deleted');
     const toast = await until(() => document.querySelector('.toast'), 'toast');
     assert.includes(toast.textContent, 'Deleted “Linen overshirt”');
@@ -219,29 +256,27 @@
     l.done();
   });
 
-  test('library: pin and add to collection from the ⋯ menu', async () => {
+  test('library: Pin on a card pins it, and the pinned card offers Unpin', async () => {
     const l = await openLibrary();
-    const more = () => l.$$('.card').find((c) => c.dataset.url === 'https://site4.example/p4').querySelector('.more');
-    more().click(); menuItem('Pin to top').click();
+    action(l, 'https://site4.example/p4', 'Pin').click();
     await until(() => l.chrome.data['link:https://site4.example/p4'].pinned, 'pinned');
-    more().click(); menuItem('Add to collection').click();
-    menuItem('Recipes').click();
-    await until(() => (l.chrome.data['link:https://site4.example/p4'].collections || []).includes('c2'), 'added');
+    await until(() => action(l, 'https://site4.example/p4', 'Unpin'), 'Unpin shown');
     l.done();
   });
 
-  test('library: the edit dialog changes title, kind and note', async () => {
+  test('library: Edit changes title, kind, note and collections (no separate “Add to collection”)', async () => {
     const l = await openLibrary();
-    l.$$('.card').find((c) => c.dataset.url === 'https://site4.example/p4').querySelector('.more').click();
-    menuItem('Edit').click();
+    action(l, 'https://site4.example/p4', 'Edit').click();
     const dialog = l.$('dialog');
     dialog.querySelector('#edit-title').value = 'Linen overshirt, sage';
     dialog.querySelector('#edit-note').value = 'size M';
     dialog.querySelector('.chip[data-kind="look"]').click();
+    [...dialog.querySelectorAll('[aria-label="Collections"] .chip')].find((b) => b.textContent.trim() === 'Recipes').click();
     dialog.querySelector('form').requestSubmit();
     await until(() => l.chrome.data['link:https://site4.example/p4'].note === 'size M', 'saved');
     const s = l.chrome.data['link:https://site4.example/p4'];
     assert.equal(s.title, 'Linen overshirt, sage'); assert.equal(s.kind, 'look');
+    assert.deepEqual(s.collections, ['c2']);
     l.done();
   });
 

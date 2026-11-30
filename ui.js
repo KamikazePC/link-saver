@@ -53,11 +53,14 @@
     while (sheets.length < 3) sheets.push(sheets[sheets.length - 1]);
     const summary = `${count} ${count === 1 ? 'save' : 'saves'}${kinds.length ? ` · ${summarizeKinds(kinds)}` : ''}`;
     const tag = href ? 'a' : onClick ? 'button' : 'div';
+    // Layers, back to front. Hovering (or focusing) a folder you can open tips the front toward
+    // you and leans the back panel and each sheet, all hinged at their bottom edges (base.css).
     const el = h(tag, { class: 'folder', href, type: tag === 'button' ? 'button' : null, onclick: onClick, 'aria-label': tag === 'div' ? null : (label || `${name}, ${summary}`) },
-      h('span', { class: 'back', 'aria-hidden': 'true' }),
-      h('span', { class: 'tab', 'aria-hidden': 'true' }),
-      sheets.map((k, i) => h('span', { class: 'sheet', dataset: { kind: k }, 'aria-hidden': 'true', style: `top:${18 + i * 7.7}%` })),
-      h('span', { class: 'front' }, h('span', { class: 'name' }, name), h('span', { class: 'summary' }, summary)));
+      h('span', { class: 'rig' },
+        h('span', { class: 'panel', 'aria-hidden': 'true' }, h('span', { class: 'back' }), h('span', { class: 'tab' })),
+        sheets.map((k, i) => h('span', { class: 'folder-page', dataset: { kind: k }, 'aria-hidden': 'true', style: `top:${18 + i * 7.7}%;--i:${i};--lean:var(--lean-${i});--drop:var(--drop-${i})` })),
+        h('span', { class: 'shade', 'aria-hidden': 'true' }),
+        h('span', { class: 'front' }, h('span', { class: 'name' }, name), h('span', { class: 'summary' }, summary))));
     return el;
   }
 
@@ -177,7 +180,14 @@
       place(b, k.id); buttons.push(b); items.append(b);
     }
     function setCaption(k) { caption.replaceChildren(h('strong', {}, k.label), ` · ${k.examples}`); }
-    stage.append(goo, items); panel.append(stage, caption); document.body.append(panel);
+    stage.append(goo, items); panel.append(stage, caption);
+    // Everything behind the cluster goes soft so the circles read clearly over a busy page.
+    // The chip stays sharp (lifted above the veil) so you can see where the circles come from.
+    const veil = h('div', { class: 'orbit-veil', 'aria-hidden': 'true' });
+    document.body.append(veil, panel);
+    anchor.classList.add('orbit-anchor');
+    const fadeVeil = (on, ms) => (veil.animate ? veil.animate([{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }], { duration: ms, easing: on ? 'cubic-bezier(0.23, 1, 0.32, 1)' : 'ease-out', fill: 'forwards' }) : null);
+    const dropVeil = () => { veil.remove(); anchor.classList.remove('orbit-anchor'); };
     setCaption(kinds.find((k) => k.id === current) || kinds[0]);
 
     // Below the chip, kept inside the window.
@@ -192,6 +202,7 @@
     const reduce = reducedMotion();
     const easeOut = 'cubic-bezier(0.23, 1, 0.32, 1)', easeInOut = 'cubic-bezier(0.77, 0, 0.175, 1)';
     const running = [];
+    fadeVeil(true, reduce ? 150 : 200);
     if (reduce || !panel.animate) {
       goo.hidden = true;
       if (panel.animate) running.push(panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' }));
@@ -233,6 +244,10 @@
       // The menu leaves the accessibility tree at once; only the decorative goo plays out.
       items.remove(); caption.remove();
       if (restoreFocus) anchor.focus();
+      // The blur clears a little faster than it arrived.
+      const out = fadeVeil(false, 150);
+      if (out) out.onfinish = dropVeil; else dropVeil();
+      setTimeout(dropVeil, 300);
       if (reduce || !panel.animate || !document.body.contains(anchor)) {
         if (reduce && panel.animate) panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' }).onfinish = () => panel.remove();
         else panel.remove();

@@ -55,14 +55,29 @@
 .card-title:hover { text-decoration: underline; }
 .card-note { font-size: 12px; line-height: 16px; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .site { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; min-width: 0; }
+/* Centred on the card and never wider than it, so a longer label (Unpin) can't squeeze "Open" onto two lines. */
 .card-actions {
-  position: absolute; top: 10px; right: 10px; display: flex; align-items: center; gap: 2px; padding: 4px;
+  position: absolute; top: 10px; left: 50%; translate: -50% 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; padding: 4px;
+  max-width: calc(100% - 16px); white-space: nowrap;
   border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--control);
   opacity: 0; pointer-events: none; transition-property: opacity; transition-duration: 120ms; transition-timing-function: ease-out;
 }
 .card:focus-within .card-actions { opacity: 1; pointer-events: auto; }
 @media (hover: hover) { .card:hover .card-actions { opacity: 1; pointer-events: auto; } }
-.pill-action { padding: 4px 9px; border: 0; border-radius: var(--r-pill); background: none; color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; }
+/* Narrow cards: tighter pills, so all four actions always fit inside the card. */
+.card { container-type: inline-size; }
+@container (max-width: 250px) {
+  .card-actions { gap: 0; padding: 3px; max-width: calc(100% - 12px); }
+  .pill-action { padding: 4px 6px; }
+  .divider { margin: 0 1px; }
+}
+/* Touch screens have no hover, so the actions are always there. */
+@media (hover: none) { .card-actions { opacity: 1; pointer-events: auto; } }
+.pill-action {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 26px;
+  padding: 4px 9px; border: 0; border-radius: var(--r-pill); background: none; color: var(--ink);
+  font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; cursor: pointer; text-decoration: none;
+}
 .pill-action.primary { background: var(--action); color: var(--action-ink); }
 .divider { width: 1px; height: 16px; background: var(--line); opacity: 0.5; }
 
@@ -79,9 +94,6 @@
 
 /* Folders (collections) */
 .folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; }
-@media (prefers-reduced-motion: no-preference) and (hover: hover) {
-  .folder:hover .sheet { translate: 0 -3px; }
-}
 
 /* Search results and list view */
 .results { display: grid; gap: 12px; }
@@ -120,7 +132,29 @@
 .sheet-head .chip { background: #FFFFFF; }
 .sheet-title { flex: 1; min-width: 0; font-weight: 800; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-site { font-size: 13px; font-weight: 500; }
-@media (hover: hover) { .sheet-head:hover .sheet-title { text-decoration: underline; } }
+
+/* Lift: the sheet under the pointer (or keyboard focus) rises 4px out of the stack, its outline
+   thickens and a hard ink shadow sits under its edge. Only that sheet moves, so nothing reflows.
+   Outline and shadow use box-shadow, so the sheet never changes size. The open sheet stays put. */
+.sheet {
+  transition-property: translate, box-shadow;
+  transition-duration: 120ms; transition-timing-function: ease-out;
+}
+.sheet:not(.is-open):has(> .sheet-head:focus-visible) {
+  box-shadow: inset 0 0 0 1px #111111, 0 4px 0 #111111;
+  translate: 0 -4px; transition-duration: 150ms; transition-timing-function: var(--ease-out);
+}
+.sheet-head:focus-visible { outline: none; }
+@media (hover: hover) {
+  .sheet:not(.is-open):has(> .sheet-head:hover) {
+    box-shadow: inset 0 0 0 1px #111111, 0 4px 0 #111111;
+    translate: 0 -4px; transition-duration: 150ms; transition-timing-function: var(--ease-out);
+  }
+}
+/* Reduced motion: same thicker outline and shadow, no movement. */
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .sheet:not(.is-open):has(> .sheet-head:hover), .sheet:not(.is-open):has(> .sheet-head:focus-visible) { translate: none; transition-property: box-shadow; }
+}
 .sheet-body { display: flex; gap: 24px; padding: 0 20px 16px; }
 .sheet:last-child .sheet-body { padding-bottom: 20px; }
 .sheet-details { flex: 1; display: grid; align-content: start; gap: 12px; }

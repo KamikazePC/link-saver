@@ -155,7 +155,6 @@
       if (collections.length) parts.push(h('div', { class: 'folders' }, collections.map(folderFor)));
       else parts.push(h('p', { class: 'muted' }, 'Group saves into collections. Each one becomes a folder here.'));
       parts.push(sectionHead('Recently saved', 'newest first'), itemsBlock(items, view));
-      parts.push(h('p', { class: 'muted small foot' }, 'Hover or tab to a card for quick actions, or use ⋯ on any card. Deleting shows an Undo message that stays until you close it.'));
       main.replaceChildren(...parts);
     }
 
@@ -192,7 +191,6 @@
         const outside = S.searchWithMatches(items, q, { collections }).length - results.length;
         if (outside > 0) parts.push(h('div', { class: 'outside' }, h('span', {}, `${outside} more ${outside === 1 ? 'matches' : 'match'} outside this filter.`), h('a', { class: 'btn btn-small', href: buildRoute({ type: 'search', q }) }, `Show all ${outside + results.length}`)));
       }
-      if (q) parts.push(h('p', { class: 'muted small' }, 'Search reads titles, sites, your notes, kinds and collection names. Try what you remember: a site, a word from your note, or a kind like “watch”.'));
       main.replaceChildren(...parts.filter(Boolean));
     }
 
@@ -234,9 +232,7 @@
           h('div', { class: 'folder-tab' }, U.icon('folder'), nameEl, h('span', { class: 'mono muted' }, `${inside.length} ${inside.length === 1 ? 'save' : 'saves'}`)),
           h('div', { class: 'pocket' },
             h('div', { class: 'pocket-bar' }, h('span', { class: 'caps' }, 'Inside'), mix.map(([k, n]) => U.kindChip(k, { text: `${U.kindLabel(k)} · ${n}` })), h('span', { class: 'grow' }), rename, del),
-            h('p', { class: 'muted small' }, 'Saves stay in your library if you delete a collection; only the folder goes.'),
-            inside.length ? stack : h('p', { class: 'empty small' }, 'This folder is empty. Use ⋯ → Add to collection on any save, or pick this collection when you save a page.'),
-            inside.length ? h('p', { class: 'muted small' }, 'Click or press Enter on a save to open it in place. Arrow keys move between saves; Esc tucks it back.') : null)));
+            inside.length ? stack : h('p', { class: 'empty small' }, 'This folder is empty. Pick it when you save a page, or use Edit on any save.'))));
     }
 
     function sheet(item, i, list) {
@@ -251,7 +247,7 @@
           item.note ? h('p', { class: 'sheet-note' }, `“${item.note}”`) : h('p', { class: 'sheet-note muted-on-kind' }, 'No note yet. Use Edit to add one.'),
           h('p', { class: 'mono' }, `${S.visitsText(item.visits)}${item.lastOpenedAt ? ` · last opened ${S.formatDate(item.lastOpenedAt)}` : ''}`),
           h('div', { class: 'sheet-actions' },
-            h('a', { class: 'btn btn-primary btn-small', href: item.url, target: '_blank', rel: 'noopener noreferrer', dataset: { save: item.url } }, 'Open ↗'),
+            h('a', { class: 'btn btn-primary btn-small', href: item.url, target: '_blank', rel: 'noopener noreferrer', dataset: { save: item.url } }, 'Open'),
             h('button', { type: 'button', class: 'btn btn-small', onclick: () => togglePin(item) }, item.pinned ? 'Unpin' : 'Pin'),
             h('button', { type: 'button', class: 'btn btn-small', onclick: () => editDialog(item) }, 'Edit'),
             h('button', { type: 'button', class: 'btn btn-small', onclick: () => toggleSheet(item.url, head.closest('.sheet-stack')) }, 'Close'))),
@@ -284,22 +280,25 @@
 
     function card(item) {
       const preview = pictureOr(item, 'card-preview', 44);
-      const more = h('button', { type: 'button', class: 'icon-btn round more', 'aria-label': `More actions for “${item.title}”`, 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => actionsMenu(more, item) }, U.icon('more'));
       const meta = item.visits ? S.visitsText(item.visits) : `Saved ${S.formatDate(item.savedAt)}`;
-      const bar = h('div', { class: 'card-actions' },
-        h('a', { class: 'pill-action primary', href: item.url, target: '_blank', rel: 'noopener noreferrer', dataset: { save: item.url }, tabindex: '-1' }, 'Open ↗'),
-        h('button', { type: 'button', class: 'pill-action', tabindex: '-1', onclick: () => togglePin(item) }, item.pinned ? 'Unpin' : 'Pin'),
-        h('button', { type: 'button', class: 'pill-action', tabindex: '-1', onclick: () => editDialog(item) }, 'Edit'),
+      // The one set of card actions. Shows on hover and on keyboard focus, and always on touch screens.
+      // Edit covers collections too, so there's no separate ⋯ menu.
+      // "Open" duplicates the title link, so keyboard users skip it and land on Pin.
+      const bar = h('div', { class: 'card-actions', role: 'group', 'aria-label': `Actions for “${item.title}”` },
+        h('a', { class: 'pill-action primary', href: item.url, target: '_blank', rel: 'noopener noreferrer', dataset: { save: item.url }, tabindex: '-1' }, 'Open'),
+        h('button', { type: 'button', class: 'pill-action', 'aria-label': `${item.pinned ? 'Unpin' : 'Pin'} “${item.title}”`, onclick: () => togglePin(item) }, item.pinned ? 'Unpin' : 'Pin'),
+        h('button', { type: 'button', class: 'pill-action', 'aria-label': `Edit “${item.title}”`, onclick: () => editDialog(item) }, 'Edit'),
         h('span', { class: 'divider', 'aria-hidden': 'true' }),
-        h('button', { type: 'button', class: 'pill-action', tabindex: '-1', onclick: () => deleteItem(item) }, 'Delete'));
+        h('button', { type: 'button', class: 'pill-action', 'aria-label': `Delete “${item.title}”`, onclick: () => deleteItem(item) }, 'Delete'));
       return h('article', { class: 'card', dataset: { url: item.url } },
-        preview, bar,
+        preview,
         h('div', { class: 'card-body' },
-          h('div', { class: 'card-top' }, U.kindChip(item.kind), more),
+          h('div', { class: 'card-top' }, U.kindChip(item.kind)),
           h('a', { class: 'card-title', href: item.url, target: '_blank', rel: 'noopener noreferrer', title: item.title, dataset: { save: item.url } }, item.title),
           h('div', { class: 'site' }, h('span', { class: 'favicon', 'aria-hidden': 'true' }), S.hostOf(item.url)),
           h('p', { class: 'mono muted' }, meta),
-          item.note ? h('p', { class: 'card-note', title: item.note }, item.note) : null));
+          item.note ? h('p', { class: 'card-note', title: item.note }, item.note) : null),
+        bar);
     }
 
     function resultRow({ item, matchedIn, terms }) {

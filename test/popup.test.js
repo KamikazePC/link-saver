@@ -36,6 +36,19 @@
     document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   });
 
+  test('popup: the page behind the kind picker blurs, the chip stays sharp, and tapping the blur closes it', async () => {
+    const p = await openPopup();
+    const chip = p.$('.kind-chip'); chip.click();
+    const veil = document.querySelector('.orbit-veil');
+    assert.ok(veil, 'blurred backdrop while open');
+    assert.equal(veil.getAttribute('aria-hidden'), 'true');
+    assert.ok(chip.classList.contains('orbit-anchor'), 'chip lifted above the blur');
+    veil.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    assert.equal(menuItems().length, 0, 'tapping the blur closes the picker');
+    await until(() => !document.querySelector('.orbit-veil'), 'blur removed');
+    assert.equal(chip.classList.contains('orbit-anchor'), false);
+  });
+
   test('popup: tapping the chip again closes the kind picker instead of reopening it', async () => {
     const p = await openPopup();
     const chip = p.$('.kind-chip');
@@ -117,6 +130,17 @@
     assert.equal(s.kind, 'look'); assert.equal(s.note, 'Layout ideas'); assert.deepEqual(s.collections, ['c1']); assert.equal(s.pinned, true);
     assert.equal(p.$('.headline').textContent, 'Filed in Rebrand inspo');
     assert.equal(p.$('.new-sheet').dataset.kind, 'look');
+  });
+
+  test('popup: a new save starts with no collection picked, even right after filing one', async () => {
+    const drafts = createMemoryStorage();
+    const a = await openPopup({ drafts });
+    a.button('Rebrand inspo').click();
+    a.submit();
+    await until(() => a.$('.screen-saved'), 'saved screen');
+    const b = await openPopup({ drafts, tab: { id: 2, url: 'https://other.com/', title: 'Other' } });
+    assert.deepEqual(b.$$('.collections .chip[aria-pressed]').map((c) => c.getAttribute('aria-pressed')), ['false', 'false']);
+    assert.equal(b.$('button[type=submit]').textContent, 'Save');
   });
 
   test('popup: the Saved screen never closes on a timer, and Undo puts everything back', async () => {

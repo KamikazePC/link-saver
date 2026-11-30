@@ -23,6 +23,7 @@
     let openSheet = null; // url of the save opened in a collection stack
     let showAllSites = false, showAllMonths = false;
     let view = readPref(VIEW_KEY) || 'grid';
+    U.applyTheme(prefs, container.ownerDocument);
 
     // ---------- Shell ----------
     const searchInput = h('input', { type: 'search', placeholder: 'Search your library: titles, sites, notes, quotes', 'aria-label': 'Search your library', autocomplete: 'off' });
@@ -35,7 +36,7 @@
       h('header', { class: 'topbar' },
         h('a', { class: 'brand', href: '#/' }, U.icon('logo'), h('span', {}, 'Stash')),
         h('label', { class: 'search' }, U.icon('search'), searchInput, h('span', { class: 'kbd', 'aria-hidden': 'true' }, '/')),
-        filtersBtn, viewSeg),
+        filtersBtn, U.themeToggle(prefs, container.ownerDocument)),
       h('div', { class: 'body' }, sidebar, main), live);
     const toaster = U.createToaster(container);
     const announce = (msg) => { live.textContent = ''; setTimeout(() => { live.textContent = msg; }, 30); };
@@ -65,8 +66,11 @@
     filtersBtn.addEventListener('click', () => { const open = !sidebar.classList.contains('open'); sidebar.classList.toggle('open', open); filtersBtn.setAttribute('aria-expanded', String(open)); if (open) (sidebar.querySelector('a,button') || sidebar).focus(); });
     function closeSidebar() { if (!sidebar.classList.contains('open')) return; sidebar.classList.remove('open'); filtersBtn.setAttribute('aria-expanded', 'false'); }
 
+    // Grid / List lives beside the list it changes (Recently saved, and kind, site and month lists),
+    // not in the top bar, where it did nothing on collections and search.
     for (const v of ['grid', 'list']) {
-      viewSeg.append(h('button', { type: 'button', 'aria-pressed': String(view === v), dataset: { view: v }, onclick: () => { view = v; writePref(VIEW_KEY, v); for (const b of viewSeg.children) b.setAttribute('aria-pressed', String(b.dataset.view === v)); renderMain(); } }, v === 'grid' ? 'Grid' : 'List'));
+      const label = v === 'grid' ? 'Grid view' : 'List view';
+      viewSeg.append(h('button', { type: 'button', 'aria-pressed': String(view === v), 'aria-label': label, title: label, dataset: { view: v }, onclick: () => { view = v; writePref(VIEW_KEY, v); for (const b of viewSeg.children) b.setAttribute('aria-pressed', String(b.dataset.view === v)); renderMain(); } }, U.icon(v)));
     }
 
     const onHash = () => { route = parseRoute(root.location.hash); renderAll(); };
@@ -154,7 +158,7 @@
       parts.push(sectionHead('Collections', String(collections.length), newCollectionLink()));
       if (collections.length) parts.push(h('div', { class: 'folders' }, collections.map(folderFor)));
       else parts.push(h('p', { class: 'muted' }, 'Group saves into collections. Each one becomes a folder here.'));
-      parts.push(sectionHead('Recently saved', 'newest first'), itemsBlock(items, view));
+      parts.push(sectionHead('Recently saved', null, viewSeg), itemsBlock(items, view));
       main.replaceChildren(...parts);
     }
 
@@ -181,7 +185,7 @@
       const head = q ? `${results.length} ${results.length === 1 ? 'result' : 'results'} for “${q}”` : title;
       const chips = h('div', { class: 'chips' });
       if (route.type !== 'home' && route.type !== 'search') chips.append(h('a', { class: 'chip', href: buildRoute({ type: q ? 'search' : 'home', q }), dataset: route.type === 'kind' ? { kind: route.value } : {}, 'aria-label': `Remove filter: ${title}` }, `${filterLabel(route)}  ×`));
-      const parts = [chips.children.length ? chips : null, h('div', { class: 'page-head' }, h('h1', { class: q ? 'title-24' : 'display' }, head))];
+      const parts = [chips.children.length ? chips : null, h('div', { class: 'page-head' }, h('h1', { class: q ? 'title-24' : 'display' }, head), !q && results.length ? viewSeg : null)];
       if (!results.length) {
         parts.push(h('div', { class: 'empty small' }, h('p', {}, q ? `No saves match “${q}”${route.type !== 'search' ? ' with this filter' : ''}.` : 'Nothing here yet.'), q ? h('button', { type: 'button', class: 'btn', onclick: () => { searchInput.value = ''; searchInput.dispatchEvent(new Event('input')); } }, 'Clear search') : null));
       } else if (q) {

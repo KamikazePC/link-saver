@@ -35,6 +35,10 @@
     search: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="2"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     folder: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     edit: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+    grid: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="2"/></svg>',
+    list: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    sun: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    moon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
     more: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
   };
   const icon = (name) => svg(ICONS[name]);
@@ -295,5 +299,37 @@
     }
   }
 
-  root.StashUI = { h, svg, icon, kindChip, kindTile, kindLabel, folderTile, summarizeKinds, createToaster, openMenu, closeOpenMenu, openKindPicker, flip, reducedMotion };
+  // ---------- Light / dark ----------
+  // Stash follows the system until the library's toggle picks one; the choice is shared by the
+  // library and the popup (same extension storage) and set as data-theme on <html> (base.css).
+  const THEME_KEY = 'stash:theme';
+  function savedTheme(store) { try { const t = store && store.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : null; } catch { return null; } }
+  function systemTheme() { try { return root.matchMedia && root.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch { return 'light'; } }
+  function applyTheme(store, doc = document) {
+    const t = savedTheme(store);
+    if (t) doc.documentElement.dataset.theme = t; else delete doc.documentElement.dataset.theme;
+    return t || systemTheme();
+  }
+  function themeToggle(store, doc = document) {
+    const b = h('button', { type: 'button', class: 'icon-btn round theme-toggle' });
+    let chosen = null; // this visit's choice, even if storage refuses to keep it
+    const sync = () => {
+      const now = chosen || savedTheme(store) || systemTheme();
+      const label = now === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+      b.setAttribute('aria-label', label); b.title = label; b.dataset.theme = now;
+      b.replaceChildren(icon(now === 'dark' ? 'sun' : 'moon'));
+    };
+    b.addEventListener('click', () => {
+      const next = (chosen || savedTheme(store) || systemTheme()) === 'dark' ? 'light' : 'dark';
+      chosen = next;
+      try { store.setItem(THEME_KEY, next); } catch { /* still switch for this visit */ }
+      doc.documentElement.dataset.theme = next;
+      sync();
+    });
+    try { root.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', sync); } catch { /* old browsers */ }
+    sync();
+    return b;
+  }
+
+  root.StashUI = { THEME_KEY, applyTheme, themeToggle, h, svg, icon, kindChip, kindTile, kindLabel, folderTile, summarizeKinds, createToaster, openMenu, closeOpenMenu, openKindPicker, flip, reducedMotion };
 })(globalThis);

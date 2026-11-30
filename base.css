@@ -30,35 +30,55 @@
   /* A soft spring (about 15% bounce) for the one "drop" moment. */
   --spring: linear(0, 0.21 8%, 0.6 18%, 0.89 28%, 1.04 38%, 1.09 46%, 1.07 55%, 1.02 66%, 0.99 78%, 1);
 
-  /* Paper grain: tiny fractal noise, drawn on top of the surface colour. */
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .2 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  --grain-soft: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --grain-soft: image-set(url("images/grain-kind-1x.png") 1x, url("images/grain-kind-2x.png") 2x);
+  /* Paper: a quiet tooth that belongs to each paper surface (page, cards, panels, controls), drawn
+     behind its content so text, icons and screenshots stay clean. Pre-made tiles where every pixel
+     varies a little (images/grain-*.png, a sharp 2x tile for high-density screens): about 2% on
+     light paper, never above 5%, so it is felt more than seen. Kind colours get about 1%. */
+  --paper: image-set(url("images/grain-light-1x.png") 1x, url("images/grain-light-2x.png") 2x);
 
   --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
   font: 14px/1.45 var(--sans);
 }
 
-/* Night palette: same kind colours, dark paper, light lines. */
+/* Night palette: warm dark paper at the light theme's hue (OKLCH 85°), cards a step lighter than
+   the page, outlines softer than text, and "Other" distinct from primary buttons. It follows the system setting
+   unless the library's light/dark toggle has chosen one (data-theme on <html>). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --canvas: #141414;
-    --control: #232220;
-    --ink: #F5F4EE;
-    --muted: #B8B3A8;
-    --line: #F5F4EE;
-    --action: #F5F4EE;
-    --action-ink: #141414;
-    --kind-other: #F5F4EE;
+    --canvas: #110F0B;
+    --control: #282622;
+    --ink: #EEEBE2;
+    --muted: #B6B0A6;
+    --line: #C7C4BC;
+    --action: #EEEBE2;
+    --action-ink: #110F0B;
+    --kind-other: #D8D4CA;
+    /* On dark paper the specks are light. */
+    --paper: image-set(url("images/grain-dark-1x.png") 1x, url("images/grain-dark-2x.png") 2x);
   }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #110F0B;
+  --control: #282622;
+  --ink: #EEEBE2;
+  --muted: #B6B0A6;
+  --line: #C7C4BC;
+  --action: #EEEBE2;
+  --action-ink: #110F0B;
+  --kind-other: #D8D4CA;
+  /* On dark paper the specks are light, and quieter. */
+  --paper: image-set(url("images/grain-dark-1x.png") 1x, url("images/grain-dark-2x.png") 2x);
 }
 
 * { box-sizing: border-box; }
 body {
   margin: 0;
   color: var(--ink);
-  background: var(--grain) var(--canvas);
+  background: var(--paper) var(--canvas);
   -webkit-font-smoothing: antialiased;
 }
 h1, h2, h3, p { margin: 0; }
@@ -77,7 +97,7 @@ a { color: inherit; }
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 40px; padding: 8px 18px;
   border: 1px solid var(--line); border-radius: var(--r-pill);
-  background: var(--control); color: var(--ink);
+  background: var(--paper) var(--control); color: var(--ink);
   font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
 }
@@ -91,7 +111,7 @@ a { color: inherit; }
 }
 .icon-btn {
   display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0;
-  border: 1px solid var(--line); border-radius: 8px; background: var(--control); color: var(--ink); cursor: pointer;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--paper) var(--control); color: var(--ink); cursor: pointer;
 }
 .icon-btn.round { border-radius: 50%; }
 @media (hover: hover) {
@@ -104,7 +124,7 @@ a { color: inherit; }
   display: inline-flex; align-items: center; gap: 6px;
   padding: 3px 12px; min-height: 26px;
   border: 1px solid var(--line); border-radius: var(--r-pill);
-  background: var(--control); color: var(--ink);
+  background: var(--paper) var(--control); color: var(--ink);
   font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap;
 }
 button.chip { cursor: pointer; }
@@ -133,13 +153,13 @@ button.chip { cursor: pointer; }
 .field {
   width: 100%; padding: 12px 14px; min-height: 52px;
   border: 1px solid var(--line); border-radius: var(--r-field);
-  background: var(--control); color: var(--ink); resize: vertical;
+  background: var(--paper) var(--control); color: var(--ink); resize: vertical;
 }
 .field::placeholder { color: var(--ink); opacity: 0.7; }
 .search {
   display: flex; align-items: center; gap: 10px;
   padding: 0 14px 0 18px; min-height: 46px;
-  border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--control);
+  border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--paper) var(--control);
 }
 .search:focus-within { border-width: 2px; padding-left: 17px; padding-right: 13px; }
 .search input { flex: 1; min-width: 0; border: 0; background: none; padding: 10px 0; font-size: 15px; }
@@ -149,7 +169,7 @@ button.chip { cursor: pointer; }
 
 /* ---------- Status and toast ---------- */
 .status:empty { display: none; }
-.status { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--control); }
+.status { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--paper) var(--control); }
 .status-error { border-width: 2px; font-weight: 600; }
 .toast-region { position: fixed; left: 50%; bottom: 24px; z-index: 20; translate: -50% 0; display: grid; gap: 8px; }
 .toast {
@@ -164,7 +184,7 @@ button.chip { cursor: pointer; }
 /* ---------- Menus (kind picker, ⋯ actions) ---------- */
 .menu {
   position: fixed; z-index: 30; min-width: 220px; padding: 6px;
-  border: 2px solid var(--line); border-radius: 18px; background: var(--control);
+  border: 2px solid var(--line); border-radius: 18px; background: var(--paper) var(--control);
   display: grid; gap: 2px;
 }
 .menu [role="menuitem"], .menu [role="menuitemradio"] {
@@ -204,7 +224,7 @@ button.chip { cursor: pointer; }
 .orbit-item:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .orbit-caption {
   max-width: 100%; padding: 4px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid var(--line); border-radius: var(--r-pill);
-  background: var(--control); font-size: 12px; line-height: 16px; color: var(--muted); text-align: center;
+  background: var(--paper) var(--control); font-size: 12px; line-height: 16px; color: var(--muted); text-align: center;
 }
 .orbit-caption strong { color: var(--ink); }
 @media (prefers-reduced-motion: no-preference) {
@@ -261,12 +281,12 @@ button.chip { cursor: pointer; }
   .folder .panel, .folder .front { transform: none; }
   .folder .folder-page { transform: translateY(calc(-3px * var(--o))); transition-delay: 0ms; }
 }
-.folder .back { position: absolute; inset: 13.5% 0 0 0; border: 1px solid var(--line); border-radius: 0 16px 16px 16px; background: var(--grain-soft) var(--control); }
-.folder .tab { position: absolute; left: 0; top: 0; width: 42%; height: 14.5%; border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--control); }
+.folder .back { position: absolute; inset: 13.5% 0 0 0; border: 1px solid var(--line); border-radius: 0 16px 16px 16px; background: var(--paper) var(--control); }
+.folder .tab { position: absolute; left: 0; top: 0; width: 42%; height: 14.5%; border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--paper) var(--control); }
 .folder .folder-page { position: absolute; left: 6.4%; right: 6.4%; height: 41%; border: 1px solid #111111; border-radius: 12px; background: var(--grain-soft) var(--kind); }
 .folder .front {
   position: absolute; inset: 46% 0 0 0; display: grid; align-content: center; gap: 2px; padding: 0 16px;
-  border: 1px solid var(--line); border-radius: 14px; background: var(--grain-soft) var(--control);
+  border: 1px solid var(--line); border-radius: 14px; background: var(--paper) var(--control);
 }
 .folder .name { font-weight: 800; font-size: 16px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folder .summary { font-size: 12px; color: var(--muted); }

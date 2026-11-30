@@ -11,6 +11,7 @@
     const { chrome } = deps;
     const store = S.createStore(chrome.storage && chrome.storage.local);
     const drafts = safeStorage(deps.drafts);
+    U.applyTheme(deps.drafts, container.ownerDocument); // follows the library's light/dark choice
     const close = deps.close || (() => {});
     const libraryUrl = (hash = '') => chrome.runtime.getURL('library.html') + hash;
     let total = 0, collections = [];

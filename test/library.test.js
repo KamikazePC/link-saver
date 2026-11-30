@@ -15,12 +15,12 @@
     return { schema: 2, collections: [{ id: 'c1', name: 'Rebrand inspo', createdAt: '2026-01-01T00:00:00.000Z' }, { id: 'c2', name: 'Recipes', createdAt: '2026-01-02T00:00:00.000Z' }], ...Object.fromEntries(items.map((i) => [`link:${i.url}`, i])) };
   };
 
-  async function openLibrary(data = DATA(), { route = '#/', chrome, fetch: fetchFn } = {}) {
+  async function openLibrary(data = DATA(), { route = '#/', chrome, fetch: fetchFn, prefs = createMemoryStorage() } = {}) {
     chrome = chrome || createChromeStub({ data });
     const root = fixture();
     // Keep real links from navigating the test page; the library still counts the visit.
     root.addEventListener('click', (e) => { const a = e.target.closest('a[href^="http"]'); if (a) e.preventDefault(); }, true);
-    const lib = StashLibrary.mount(root, { chrome, initialRoute: route, prefs: createMemoryStorage(), fetch: fetchFn || (() => Promise.reject(new Error('no network in tests'))) });
+    const lib = StashLibrary.mount(root, { chrome, initialRoute: route, prefs, fetch: fetchFn || (() => Promise.reject(new Error('no network in tests'))) });
     await lib.ready;
     const $ = (s) => root.querySelector(s), $$ = (s) => [...root.querySelectorAll(s)];
     return { chrome, root, lib, $, $$,
@@ -55,6 +55,15 @@
     assert.ok(folders[0].querySelector('.folder-page[data-kind="look"]'), 'stack shows the kinds inside');
     assert.includes(l.$('.side-row[href="#/kind/look"]').textContent, '2');
     l.done();
+  });
+
+  test('library: pictures have no kind band under them, on cards, rows or sheets', () => {
+    const root = fixture();
+    for (const cls of ['card-preview has-thumb', 'row-thumb has-thumb', 'sheet-preview has-thumb']) {
+      const el = document.createElement('div'); el.className = cls; root.append(el);
+      assert.equal(getComputedStyle(el, '::after').content, 'none', cls);
+    }
+    root.replaceChildren();
   });
 
   test('library: a folder opens in 3D: layers back to front, each sheet with its own lean, closed until opened', async () => {
@@ -293,9 +302,48 @@
     const l = await openLibrary();
     await Stash.createStore(l.chrome.storage.local).save({ url: 'https://new.example/', title: 'Fresh save' });
     await until(() => l.titles().includes('Fresh save'), 'live update');
-    l.btn('List').click();
+    l.$('button[aria-label="List view"]').click();
     assert.ok(l.$$('.row-item').length >= 5);
     l.done();
+  });
+
+  test('library: the Grid / List toggle sits beside the list it changes, as icons, and nowhere else', async () => {
+    const l = await openLibrary();
+    assert.equal(l.$('.topbar .seg'), null, 'not in the top bar');
+    const heads = l.$$('.section-head').filter((s) => s.querySelector('.seg'));
+    assert.equal(heads.length, 1);
+    assert.includes(heads[0].textContent, 'Recently saved');
+    const buttons = [...heads[0].querySelectorAll('.seg button')];
+    assert.deepEqual(buttons.map((b) => b.getAttribute('aria-label')), ['Grid view', 'List view']);
+    assert.ok(buttons.every((b) => b.textContent.trim() === '' && b.querySelector('svg')), 'icons, no words');
+    l.lib.navigate('#/kind/look');
+    assert.ok(l.$('.page-head .seg'), 'kind lists can switch too');
+    l.lib.navigate('#/collection/c1');
+    assert.equal(l.$('.seg'), null, 'a collection is a stack, so no toggle');
+    l.done();
+  });
+
+  test('library: the light/dark toggle switches the theme, remembers it, and the popup follows', async () => {
+    const html = document.documentElement;
+    const prefs = createMemoryStorage();
+    try {
+      prefs.setItem(StashUI.THEME_KEY, 'light');
+      const l = await openLibrary(DATA(), { prefs });
+      assert.equal(html.dataset.theme, 'light', 'a saved choice is applied on open');
+      const toggle = l.$('.topbar .theme-toggle');
+      assert.ok(toggle, 'in the top bar');
+      assert.equal(toggle.getAttribute('aria-label'), 'Switch to dark mode');
+      toggle.click();
+      assert.equal(html.dataset.theme, 'dark');
+      assert.equal(prefs.getItem(StashUI.THEME_KEY), 'dark', 'remembered');
+      assert.equal(toggle.getAttribute('aria-label'), 'Switch to light mode');
+      assert.equal(getComputedStyle(html).getPropertyValue('--canvas').trim().toUpperCase(), '#110F0B', 'dark paper');
+      l.done();
+      // The popup reads the same choice when it opens.
+      delete html.dataset.theme;
+      StashUI.applyTheme(prefs);
+      assert.equal(html.dataset.theme, 'dark');
+    } finally { delete html.dataset.theme; }
   });
 
   test('library: new collection from the sidebar, and Show all sites', async () => {

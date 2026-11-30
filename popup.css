@@ -11,7 +11,7 @@ body { width: 360px; }
 .brand { flex: 1; font-weight: 800; font-size: 17px; }
 
 /* Preview card */
-.preview-card { border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: var(--control); }
+.preview-card { border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: var(--paper) var(--control); }
 .preview {
   position: relative; display: grid; place-items: center; height: 104px;
   border-bottom: 1px solid #111111; color: var(--on-kind);
@@ -36,14 +36,14 @@ body { width: 360px; }
 .title-row { display: flex; align-items: flex-start; gap: 8px; }
 .title { flex: 1; font-weight: 700; font-size: 16px; line-height: 20px; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.title-input { flex: 1; min-width: 0; font-weight: 700; font-size: 16px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--control); }
+.title-input { flex: 1; min-width: 0; font-weight: 700; font-size: 16px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper) var(--control); }
 .site { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .favicon { width: 14px; height: 14px; border: 1px solid var(--line); border-radius: 50%; background: var(--control); flex: none; }
 .hint { line-height: 16px; }
 
 .field { min-height: 52px; max-height: 120px; }
 .collections { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.chip-input { min-height: 26px; width: 150px; padding: 2px 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--control); font-size: 12px; }
+.chip-input { min-height: 26px; width: 150px; padding: 2px 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--paper) var(--control); font-size: 12px; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .actions { display: flex; gap: 8px; }
 .actions > .btn { flex: 1; }
@@ -67,11 +67,11 @@ body { width: 360px; }
 @keyframes sheet-drop { from { opacity: 0; transform: translateY(-16px); } }
 
 /* Finder (pages that can't be saved) */
-.notice { display: grid; gap: 6px; padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--control); }
+.notice { display: grid; gap: 6px; padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--paper) var(--control); }
 .finder-list { display: grid; gap: 6px; }
 .finder-row {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px;
-  border: 1px solid var(--line); border-radius: 12px; background: var(--control); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 12px; background: var(--paper) var(--control); color: var(--ink);
   text-align: start; cursor: pointer;
 }
 .finder-text { flex: 1; min-width: 0; display: grid; }

@@ -61,9 +61,8 @@
     // you and leans the back panel and each sheet, all hinged at their bottom edges (base.css).
     const el = h(tag, { class: 'folder', href, type: tag === 'button' ? 'button' : null, onclick: onClick, 'aria-label': tag === 'div' ? null : (label || `${name}, ${summary}`) },
       h('span', { class: 'rig' },
-        h('span', { class: 'panel', 'aria-hidden': 'true' }, h('span', { class: 'back' }), h('span', { class: 'tab' })),
+        h('span', { class: 'panel', 'aria-hidden': 'true' }, h('span', { class: 'back' }, h('span', { class: 'shade' })), h('span', { class: 'tab' })),
         sheets.map((k, i) => h('span', { class: 'folder-page', dataset: { kind: k }, 'aria-hidden': 'true', style: `top:${18 + i * 7.7}%;--i:${i};--lean:var(--lean-${i});--drop:var(--drop-${i})` })),
-        h('span', { class: 'shade', 'aria-hidden': 'true' }),
         h('span', { class: 'front' }, h('span', { class: 'name' }, name), h('span', { class: 'summary' }, summary))));
     return el;
   }

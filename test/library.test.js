@@ -70,7 +70,8 @@
     const l = await openLibrary();
     const folder = l.$('.folder');
     const rig = folder.querySelector('.rig');
-    assert.deepEqual([...rig.children].map((c) => c.className), ['panel', 'folder-page', 'folder-page', 'folder-page', 'shade', 'front'], 'drawn in folder order');
+    assert.deepEqual([...rig.children].map((c) => c.className), ['panel', 'folder-page', 'folder-page', 'folder-page', 'front'], 'drawn in folder order');
+    assert.ok(rig.querySelector('.panel .back .shade'), 'the pocket shade tips with the back panel');
     assert.ok(rig.querySelector('.panel .back') && rig.querySelector('.panel .tab'), 'back and tab hinge together');
     const pose = (el) => getComputedStyle(el).getPropertyValue('--o').trim();
     assert.equal(pose(folder), '0', 'closed at rest');

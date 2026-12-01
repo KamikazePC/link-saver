@@ -45,7 +45,14 @@
     container.addEventListener('click', (e) => {
       const a = e.target.closest('a[href]'); if (!a) return;
       const href = a.getAttribute('href');
-      if (href.startsWith('#/')) { e.preventDefault(); navigate(href); closeSidebar(); return; }
+      if (href.startsWith('#/')) {
+        e.preventDefault(); closeSidebar();
+        // A folder on the home page grows into its collection; "Library" from a collection goes back into it.
+        const folder = a.classList.contains('folder') ? a : null;
+        if (folder) folderFlight = { id: parseRoute(href).value, rect: folder.getBoundingClientRect() };
+        if (route.type === 'collection' && parseRoute(href).type === 'home' && !U.reducedMotion()) { leaveCollection(href); return; }
+        navigate(href); return;
+      }
       if (a.dataset.save) countVisit(a.dataset.save);
     });
     container.addEventListener('auxclick', (e) => { const a = e.target.closest('a[data-save]'); if (a && e.button === 1) countVisit(a.dataset.save); });
@@ -73,19 +80,32 @@
       viewSeg.append(h('button', { type: 'button', 'aria-pressed': String(view === v), 'aria-label': label, title: label, dataset: { view: v }, onclick: () => { view = v; writePref(VIEW_KEY, v); for (const b of viewSeg.children) b.setAttribute('aria-pressed', String(b.dataset.view === v)); renderMain(); } }, U.icon(v)));
     }
 
-    const onHash = () => { route = parseRoute(root.location.hash); renderAll(); };
+    // The address bar's own change event arrives after navigate() has already drawn the page. Drawing
+    // it again would replace the elements mid-flight (and kill the folder transition), so only redraw
+    // for changes that didn't come from navigate(): Back/Forward, or a typed address.
+    let drawnHash = null;
+    const onHash = () => {
+      if (root.location.hash === drawnHash) return;
+      drawnHash = root.location.hash;
+      route = parseRoute(root.location.hash); renderAll();
+    };
     if (deps.useHash) root.addEventListener('hashchange', onHash);
     const onChanged = (changes, area) => { if (area === 'local' && store.isLibraryChange(changes)) load(); };
     if (chrome.storage && chrome.storage.onChanged) chrome.storage.onChanged.addListener(onChanged);
 
+    let folderFlight = null; // { id, rect } of the folder being opened or returned to
+
     function navigate(hash, { replace = false, keepFocus = false } = {}) {
       if (deps.useHash) {
+        drawnHash = hash;
         if (replace) root.history.replaceState(null, '', hash); else root.location.hash = hash;
       }
       route = parseRoute(hash);
       if (route.type !== 'collection') openSheet = null;
+      // A new page starts at its top (typing in search keeps your place).
+      if (!keepFocus && root.scrollTo) root.scrollTo(0, 0);
       renderAll();
-      if (!keepFocus) main.focus();
+      if (!keepFocus) main.focus({ preventScroll: true });
     }
 
     async function load() {
@@ -154,12 +174,17 @@
       const pinned = items.filter((i) => i.pinned).sort((a, b) => b.visits - a.visits || String(b.savedAt).localeCompare(String(a.savedAt)));
       const parts = [h('div', { class: 'page-head' }, h('h1', { class: 'display' }, 'Your library'), h('p', { class: 'mono muted' }, `${items.length} ${items.length === 1 ? 'save' : 'saves'} · ${week} this week`))];
       const banner = picturesBanner(); if (banner) parts.push(banner);
-      if (pinned.length) parts.push(sectionHead('★ Pinned', 'most opened first'), itemsBlock(pinned, 'grid'));
+      if (pinned.length) parts.push(sectionHead('★ Pinned'), itemsBlock(pinned, 'grid'));
       parts.push(sectionHead('Collections', String(collections.length), newCollectionLink()));
       if (collections.length) parts.push(h('div', { class: 'folders' }, collections.map(folderFor)));
       else parts.push(h('p', { class: 'muted' }, 'Group saves into collections. Each one becomes a folder here.'));
       parts.push(sectionHead('Recently saved', null, viewSeg), itemsBlock(items, view));
       main.replaceChildren(...parts);
+      if (folderFlight && folderFlight.back) {
+        const tile = main.querySelector(`.folder[href="#/collection/${CSS.escape(folderFlight.id)}"]`);
+        if (tile && !U.reducedMotion()) flyFrom(tile, folderFlight.rect, 280);
+        folderFlight = null;
+      }
     }
 
     function newCollectionLink() {
@@ -230,26 +255,83 @@
         if (e.key === 'ArrowUp' && i >= 0) { e.preventDefault(); (heads[i - 1] || heads[i]).focus(); }
         if (e.key === 'Escape' && openSheet) { e.preventDefault(); const url = openSheet; toggleSheet(url, stack); const head = stack.querySelector(`.sheet-head[data-url="${CSS.escape(url)}"]`); if (head) head.focus(); }
       });
+      // The collection's folder stays open in the header; its saves sit below as a list you can
+      // read at a glance (every title in full).
+      const folder = U.folderTile({ name: c.name, count: inside.length, kinds: mix.map(([k]) => k) });
+      folder.classList.add('is-open');
+      const head = h('div', { class: 'coll-head' },
+        h('div', { class: 'coll-folder', 'aria-hidden': 'true' }, folder),
+        h('div', { class: 'coll-title' },
+          nameEl,
+          h('p', { class: 'mono muted' }, `${inside.length} ${inside.length === 1 ? 'save' : 'saves'}`),
+          h('div', { class: 'pocket-bar' }, rename, del)));
       main.replaceChildren(
         h('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' }, h('a', { href: '#/' }, 'Library'), h('span', { 'aria-hidden': 'true' }, '/'), h('span', { 'aria-current': 'page' }, c.name)),
-        h('div', { class: 'open-folder' },
-          h('div', { class: 'folder-tab' }, U.icon('folder'), nameEl, h('span', { class: 'mono muted' }, `${inside.length} ${inside.length === 1 ? 'save' : 'saves'}`)),
-          h('div', { class: 'pocket' },
-            h('div', { class: 'pocket-bar' }, h('span', { class: 'caps' }, 'Inside'), mix.map(([k, n]) => U.kindChip(k, { text: `${U.kindLabel(k)} · ${n}` })), h('span', { class: 'grow' }), rename, del),
-            inside.length ? stack : h('p', { class: 'empty small' }, 'This folder is empty. Pick it when you save a page, or use Edit on any save.'))));
+        head,
+        inside.length ? stack : h('p', { class: 'empty small' }, 'This folder is empty. Pick it when you save a page, or use Edit on any save.'));
+      if (folderFlight && !folderFlight.back && folderFlight.id === id && !U.reducedMotion()) enterCollection(head, stack, folderFlight.rect);
+      folderFlight = null;
+    }
+
+    // ---------- Folder <-> collection motion ----------
+    const DRAWER = 'cubic-bezier(0.32, 0.72, 0, 1)', OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
+    // Plays an element from where something else was (a rect) to where it is now. Scale is uniform.
+    function flyFrom(el, from, duration) {
+      const to = el.getBoundingClientRect();
+      if (!to.width) return null;
+      return el.animate([
+        { transformOrigin: '0 0', transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` },
+        { transformOrigin: '0 0', transform: 'none' },
+      ], { duration, easing: DRAWER });
+    }
+    // The open folder's pocket: where its saves come from and go back to.
+    function pocketOf(head) {
+      const r = head.querySelector('.coll-folder').getBoundingClientRect();
+      return { x: r.left + r.width * 0.064, y: r.top + r.height * 0.18, w: r.width * 0.872, h: r.height * 0.41 };
+    }
+    function fromPocket(el, p) {
+      const r = el.getBoundingClientRect();
+      return `translate(${p.x + p.w / 2 - (r.left + r.width / 2)}px, ${p.y + p.h * 0.35 - (r.top + r.height / 2)}px) scale(${p.w / r.width})`;
+    }
+    function enterCollection(head, stack, rect) {
+      const grow = 420;
+      flyFrom(head.querySelector('.coll-folder'), rect, grow);
+      head.querySelector('.coll-title').animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: grow * 0.5, easing: OUT, fill: 'backwards' });
+      const p = pocketOf(head);
+      [...stack.children].forEach((li, i) => li.animate([
+        { transform: fromPocket(li, p), opacity: 0 },
+        { opacity: 1, offset: 0.3 },
+        { transform: 'none', opacity: 1 },
+      ], { duration: 380, delay: grow * 0.45 + Math.min(i, 10) * 35, easing: DRAWER, fill: 'backwards' }));
+    }
+    async function leaveCollection(href) {
+      const head = main.querySelector('.coll-head'), stack = main.querySelector('.sheet-stack');
+      if (head) {
+        const p = pocketOf(head);
+        const rows = stack ? [...stack.children] : [];
+        // Leaving before the saves finished dealing out: stop that first, then send them back.
+        main.querySelectorAll('.coll-folder, .coll-title').forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+        rows.forEach((li) => li.getAnimations().forEach((a) => a.cancel()));
+        const anims = rows.map((li, i) => li.animate([{ transform: 'none', opacity: 1 }, { opacity: 0, offset: 0.7 }, { transform: fromPocket(li, p), opacity: 0 }],
+          { duration: 180, delay: Math.min(rows.length - 1 - i, 8) * 10, easing: OUT, fill: 'forwards' }));
+        head.querySelector('.coll-title').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' });
+        folderFlight = { id: route.value, rect: head.querySelector('.coll-folder').getBoundingClientRect(), back: true };
+        await Promise.all(anims.map((a) => a.finished)).catch(() => {});
+      }
+      navigate(href);
     }
 
     function sheet(item, i, list) {
       const isOpen = openSheet === item.url;
       const bodyId = `sheet-${i}`;
       const head = h('button', { type: 'button', class: 'sheet-head', 'aria-expanded': String(isOpen), 'aria-controls': bodyId, dataset: { url: item.url } },
-        U.kindChip(item.kind, { class: 'chip on-white' }), h('span', { class: 'sheet-title' }, item.title), h('span', { class: 'sheet-site' }, S.hostOf(item.url)), h('span', { class: 'mono' }, S.formatDate(item.savedAt)));
+        h('span', { class: 'sheet-title' }, item.title), h('span', { class: 'sheet-site' }, S.hostOf(item.url)));
       head.addEventListener('click', () => toggleSheet(item.url, head.closest('.sheet-stack')));
       const preview = pictureOr(item, 'sheet-preview', 44);
       const body = h('div', { class: 'sheet-body', id: bodyId, hidden: !isOpen },
         h('div', { class: 'sheet-details' },
-          item.note ? h('p', { class: 'sheet-note' }, `“${item.note}”`) : h('p', { class: 'sheet-note muted-on-kind' }, 'No note yet. Use Edit to add one.'),
-          h('p', { class: 'mono' }, `${S.visitsText(item.visits)}${item.lastOpenedAt ? ` · last opened ${S.formatDate(item.lastOpenedAt)}` : ''}`),
+          item.note ? h('p', { class: 'sheet-note' }, `“${item.note}”`) : null,
+          h('p', { class: 'mono' }, item.visits ? `Saved ${S.formatDate(item.savedAt)} · ${S.visitsText(item.visits).toLowerCase()}` : `Saved ${S.formatDate(item.savedAt)}`),
           h('div', { class: 'sheet-actions' },
             h('a', { class: 'btn btn-primary btn-small', href: item.url, target: '_blank', rel: 'noopener noreferrer', dataset: { save: item.url } }, 'Open'),
             h('button', { type: 'button', class: 'btn btn-small', onclick: () => togglePin(item) }, item.pinned ? 'Unpin' : 'Pin'),
@@ -272,6 +354,12 @@
           if (on) body.classList.add('reveal'); else body.classList.remove('reveal');
         }
       }, { duration: next ? 220 : 160, easing: next ? 'var(--ease-out)' : 'var(--ease-in-out)' });
+      const opened = next && [...stack.children].find((li) => li.querySelector('.sheet-head').dataset.url === next);
+      if (opened && !U.reducedMotion()) opened.animate([
+        { transform: 'perspective(900px) rotateX(0deg)' },
+        { transform: 'perspective(900px) rotateX(8deg)', offset: 0.4 },
+        { transform: 'perspective(900px) rotateX(0deg)' },
+      ], { duration: 390, easing: 'cubic-bezier(0.3, 0.7, 0.2, 1)' });
     }
 
     // ---------- Cards, rows and actions ----------
@@ -284,7 +372,6 @@
 
     function card(item) {
       const preview = pictureOr(item, 'card-preview', 44);
-      const meta = item.visits ? S.visitsText(item.visits) : `Saved ${S.formatDate(item.savedAt)}`;
       // The one set of card actions. Shows on hover and on keyboard focus, and always on touch screens.
       // Edit covers collections too, so there's no separate ⋯ menu.
       // "Open" duplicates the title link, so keyboard users skip it and land on Pin.
@@ -297,10 +384,8 @@
       return h('article', { class: 'card', dataset: { url: item.url } },
         preview,
         h('div', { class: 'card-body' },
-          h('div', { class: 'card-top' }, U.kindChip(item.kind)),
           h('a', { class: 'card-title', href: item.url, target: '_blank', rel: 'noopener noreferrer', title: item.title, dataset: { save: item.url } }, item.title),
-          h('div', { class: 'site' }, h('span', { class: 'favicon', 'aria-hidden': 'true' }), S.hostOf(item.url)),
-          h('p', { class: 'mono muted' }, meta),
+          h('div', { class: 'site' }, S.hostOf(item.url)),
           item.note ? h('p', { class: 'card-note', title: item.note }, item.note) : null),
         bar);
     }
@@ -311,9 +396,9 @@
         thumbs[item.url] ? pictureOr(item, 'row-thumb', 28) : U.kindTile(item.kind, 56),
         h('div', { class: 'row-text' },
           h('a', { class: 'row-title', href: item.url, target: '_blank', rel: 'noopener noreferrer', dataset: { save: item.url } }, marked(item.title, terms)),
-          h('p', { class: 'row-meta' }, `${S.hostOf(item.url)} · saved ${S.formatDate(item.savedAt)} · ${S.visitsText(item.visits).toLowerCase()}`),
+          h('p', { class: 'row-meta' }, S.hostOf(item.url)),
           matchedIn.length ? h('p', { class: 'mono muted' }, describeWithNote(matchedIn, item)) : null),
-        U.kindChip(item.kind), more);
+        more);
     }
     function describeWithNote(matchedIn, item) {
       const d = S.describeMatch(matchedIn);

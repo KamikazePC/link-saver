@@ -101,7 +101,7 @@
       const card = h('div', { class: 'preview-card' }, tile,
         h('div', { class: 'details' },
           h('div', { class: 'title-row' }, title, input, edit),
-          h('div', { class: 'site' }, h('span', { class: 'favicon', 'aria-hidden': 'true' }), S.hostOf(state.url))));
+          h('div', { class: 'site' }, S.hostOf(state.url))));
       card.setThumb = setThumb;
       if (state.thumb) setThumb(state.thumb);
       return card;

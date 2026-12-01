@@ -55,7 +55,7 @@
   function folderTile({ name, count, kinds, href, onClick, label }) {
     const sheets = (kinds.length ? kinds : ['other']).slice(0, 3);
     while (sheets.length < 3) sheets.push(sheets[sheets.length - 1]);
-    const summary = `${count} ${count === 1 ? 'save' : 'saves'}${kinds.length ? ` · ${summarizeKinds(kinds)}` : ''}`;
+    const summary = `${count} ${count === 1 ? 'save' : 'saves'}`;
     const tag = href ? 'a' : onClick ? 'button' : 'div';
     // Layers, back to front. Hovering (or focusing) a folder you can open tips the front toward
     // you and leans the back panel and each sheet, all hinged at their bottom edges (base.css).

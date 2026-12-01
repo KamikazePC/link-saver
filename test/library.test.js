@@ -152,10 +152,12 @@
     l.done();
   });
 
-  test('library: cards show the kind in words, keep long titles reachable, and count opens', async () => {
+  test('library: cards show just the save (no kind tag, counts or empty circles), keep long titles reachable, and count opens', async () => {
     const l = await openLibrary();
     const card = l.$$('.card').find((c) => c.dataset.url === 'https://site4.example/p4');
-    assert.equal(card.querySelector('.chip[data-kind]').textContent, 'Buy');
+    assert.equal(card.querySelector('.chip'), null, 'no kind tag');
+    assert.equal(card.querySelector('.favicon'), null, 'no empty site circle');
+    assert.ok(!/opened|saved/i.test(card.querySelector('.card-body').textContent), 'no counts or dates');
     const a = card.querySelector('.card-title');
     assert.equal(a.target, '_blank'); assert.equal(a.title, 'Linen overshirt');
     assert.equal(card.querySelector('.card-actions').getAttribute('aria-label'), 'Actions for “Linen overshirt”');
@@ -199,7 +201,8 @@
   test('library: a collection opens as a stack; a save opens in place and Escape tucks it back', async () => {
     const l = await openLibrary(DATA(), { route: '#/collection/c1' });
     assert.equal(l.$('.folder-title').textContent, 'Rebrand inspo');
-    assert.includes(l.$('.pocket-bar').textContent, 'Look · 2');
+    assert.equal(l.$('.pocket-bar .chip'), null, 'no kind counts; the saves’ colours show the mix');
+    assert.equal(l.$('.sheet-head .chip'), null, 'the sheet’s colour is its kind');
     const heads = l.$$('.sheet-head');
     assert.equal(heads.length, 3);
     heads[1].click();
@@ -213,6 +216,41 @@
     heads[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     assert.equal(l.$$('.sheet-head[aria-expanded="true"]').length, 0);
     assert.equal(document.activeElement, heads[0], 'focus returns to the save that was open');
+    l.done();
+  });
+
+  test('library: opening a folder draws the collection once, so the flight survives the address change', async () => {
+    const before = location.hash;
+    const root = fixture();
+    const lib = StashLibrary.mount(root, { chrome: createChromeStub({ data: DATA() }), useHash: true, prefs: createMemoryStorage(), fetch: () => Promise.reject(new Error('offline')) });
+    try {
+      history.replaceState(null, '', '#/');
+      await lib.ready;
+      await until(() => root.querySelector('.folders .folder'), 'home drawn');
+      root.querySelector('.folders .folder').click();
+      const head = root.querySelector('.coll-head');
+      assert.ok(head, 'collection drawn straight away');
+      await new Promise((r) => setTimeout(r, 60)); // the address bar's change event arrives now
+      assert.equal(location.hash, '#/collection/c1');
+      assert.equal(root.querySelector('.coll-head'), head, 'not redrawn (which would cut the flight short)');
+      history.back(); // Back still works: a change navigate() didn't make is drawn
+      await until(() => root.querySelector('.folders'), 'Back returns to the library');
+    } finally {
+      lib.destroy(); history.replaceState(null, '', before || location.pathname); root.replaceChildren();
+    }
+  });
+
+  test('library: a collection page is its open folder over a list where every title reads in full', async () => {
+    const l = await openLibrary(DATA(), { route: '#/collection/c1' });
+    const folder = l.$('.coll-head .coll-folder .folder');
+    assert.ok(folder && folder.classList.contains('is-open'), 'the folder heads the page, open');
+    assert.equal(folder.tagName, 'DIV', 'the header folder is a picture, not a link');
+    const sheets = l.$$('.sheet');
+    assert.equal(getComputedStyle(sheets[1]).marginTop, '10px', 'saves no longer overlap');
+    assert.equal(getComputedStyle(l.$('.sheet-title')).whiteSpace, 'normal', 'long titles wrap instead of being cut');
+    l.$$('.sheet-head')[0].click();
+    assert.ok(sheets[0].classList.contains('is-open') && sheets[1].matches('.sheet-stack:has(> .sheet.is-open) > .sheet:not(.is-open)'), 'the other saves step back while one is open');
+    assert.ok(l.$('.crumbs a[href="#/"]'), 'Library leads back');
     l.done();
   });
 

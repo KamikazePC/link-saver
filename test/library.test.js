@@ -304,6 +304,21 @@
     l.done();
   });
 
+  test('library: counts are dials that roll when a save is deleted or restored', async () => {
+    const l = await openLibrary();
+    const everything = () => document.querySelector('.side-row[href="#/"] .count .dial');
+    const before = Number(everything().textContent);
+    assert.ok(before > 0);
+    action(l, 'https://site4.example/p4', 'Delete').click();
+    await until(() => everything() && everything().textContent === String(before - 1), 'Everything counts down');
+    const dial = everything();
+    if (!globalThis.StashUI.reducedMotion()) assert.ok([...dial.querySelectorAll('.dg')].some((w) => w.dataset.o !== undefined), 'the changed digit rolls');
+    assert.includes(document.querySelector('.page-head .mono').textContent, `${before - 1} saves`);
+    l.btn('Undo', await until(() => document.querySelector('.toast'), 'toast')).click();
+    await until(() => everything().textContent === String(before), 'Everything counts back up');
+    l.done();
+  });
+
   test('library: Pin on a card pins it, and the pinned card offers Unpin', async () => {
     const l = await openLibrary();
     action(l, 'https://site4.example/p4', 'Pin').click();

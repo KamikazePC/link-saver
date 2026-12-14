@@ -22,6 +22,19 @@
     let route = parseRoute(deps.useHash ? root.location.hash : (deps.initialRoute || '#/'));
     let openSheet = null; // url of the save opened in a collection stack
     let showAllSites = false, showAllMonths = false;
+    // Counts are dials (ui.js): each place remembers the number it last showed, so when a render
+    // changes it (a save added, deleted or moved) the digits roll instead of jumping.
+    const shownCounts = new Map();
+    function count(key, n) {
+      const prev = shownCounts.get(key);
+      shownCounts.set(key, n);
+      const d = U.dial(prev === undefined ? n : prev);
+      if (prev !== undefined && prev !== n) U.setDial(d, n);
+      return d;
+    }
+    const saves = (key, n) => [count(key, n), n === 1 ? ' save' : ' saves'];
+    // A folder tile's count rolls too.
+    function dialFolder(folder, key, n) { folder.querySelector('.summary').replaceChildren(...saves(key, n)); return folder; }
     let view = readPref(VIEW_KEY) || 'grid';
     U.applyTheme(prefs, container.ownerDocument);
 
@@ -131,7 +144,7 @@
       const sum = S.summarize(items);
       const empty = !items.length;
       const isCur = (r) => (route.type === r.type && (route.value || '') === (r.value || '') ? 'page' : null);
-      const row = (href, label, count, lead, current) => h('a', { class: 'side-row', href, 'aria-current': current }, lead || h('span', { class: 'lead-space' }), h('span', { class: 'side-label' }, label), h('span', { class: 'mono count' }, String(count)));
+      const row = (href, label, n, lead, current) => h('a', { class: 'side-row', href, 'aria-current': current }, lead || h('span', { class: 'lead-space' }), h('span', { class: 'side-label' }, label), h('span', { class: 'mono count' }, count(`side:${href}`, n)));
       const section = (title, ...rows) => h('section', { class: 'side-section' }, h('h2', { class: 'caps' }, title), ...rows);
       const kinds = [row('#/', 'Everything', sum.total, null, route.type === 'home' || (route.type === 'search' && !route.value) ? 'page' : null)];
       for (const k of K.KINDS) kinds.push(row(`#/kind/${k.id}`, k.label, sum.kinds[k.id], h('span', { class: 'swatch', dataset: { kind: k.id } }), isCur({ type: 'kind', value: k.id })));
@@ -172,10 +185,10 @@
     function renderHome() {
       const week = items.filter((i) => Date.now() - new Date(i.savedAt).getTime() < 7 * 86400000).length;
       const pinned = items.filter((i) => i.pinned).sort((a, b) => b.visits - a.visits || String(b.savedAt).localeCompare(String(a.savedAt)));
-      const parts = [h('div', { class: 'page-head' }, h('h1', { class: 'display' }, 'Your library'), h('p', { class: 'mono muted' }, `${items.length} ${items.length === 1 ? 'save' : 'saves'} · ${week} this week`))];
+      const parts = [h('div', { class: 'page-head' }, h('h1', { class: 'display' }, 'Your library'), h('p', { class: 'mono muted' }, ...saves('home:total', items.length), ' · ', count('home:week', week), ' this week'))];
       const banner = picturesBanner(); if (banner) parts.push(banner);
       if (pinned.length) parts.push(sectionHead('★ Pinned'), itemsBlock(pinned, 'grid'));
-      parts.push(sectionHead('Collections', String(collections.length), newCollectionLink()));
+      parts.push(sectionHead('Collections', count('home:collections', collections.length), newCollectionLink()));
       if (collections.length) parts.push(h('div', { class: 'folders' }, collections.map(folderFor)));
       else parts.push(h('p', { class: 'muted' }, 'Group saves into collections. Each one becomes a folder here.'));
       parts.push(sectionHead('Recently saved', null, viewSeg), itemsBlock(items, view));
@@ -195,7 +208,7 @@
 
     function folderFor(c) {
       const inside = items.filter((i) => i.collections.includes(c.id));
-      return U.folderTile({ name: c.name, count: inside.length, kinds: S.kindMix(inside).map(([k]) => k), href: `#/collection/${c.id}` });
+      return dialFolder(U.folderTile({ name: c.name, count: inside.length, kinds: S.kindMix(inside).map(([k]) => k), href: `#/collection/${c.id}` }), `tile:${c.id}`, inside.length);
     }
 
     function renderResults() {
@@ -257,13 +270,13 @@
       });
       // The collection's folder stays open in the header; its saves sit below as a list you can
       // read at a glance (every title in full).
-      const folder = U.folderTile({ name: c.name, count: inside.length, kinds: mix.map(([k]) => k) });
+      const folder = dialFolder(U.folderTile({ name: c.name, count: inside.length, kinds: mix.map(([k]) => k) }), `open:${id}`, inside.length);
       folder.classList.add('is-open');
       const head = h('div', { class: 'coll-head' },
         h('div', { class: 'coll-folder', 'aria-hidden': 'true' }, folder),
         h('div', { class: 'coll-title' },
           nameEl,
-          h('p', { class: 'mono muted' }, `${inside.length} ${inside.length === 1 ? 'save' : 'saves'}`),
+          h('p', { class: 'mono muted' }, ...saves(`coll:${id}`, inside.length)),
           h('div', { class: 'pocket-bar' }, rename, del)));
       main.replaceChildren(
         h('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' }, h('a', { href: '#/' }, 'Library'), h('span', { 'aria-hidden': 'true' }, '/'), h('span', { 'aria-current': 'page' }, c.name)),

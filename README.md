@@ -59,7 +59,11 @@ tags go away. This happens once and is safe to repeat.
 | `storage` | Keep your library on this computer. |
 | `unlimitedStorage` | Room for the preview pictures. Without it Chrome caps the library at 10 MB, roughly 200 saves with pictures. Shows no warning when installing. |
 
-No host permissions, no content scripts and no network requests. Pictures never leave your computer.
+| `https://*/*`, `http://*/*` (optional) | Only asked for when you press **Add pictures** in the library, to download the preview image each saved site shares. Chrome asks you first, and Stash removes the access as soon as it's done. |
+
+No content scripts. Stash makes no network requests except the optional **Add pictures**, which goes
+straight from your browser to the sites you saved. Nothing is ever sent to the developer or anyone
+else, and pictures never leave your computer. See [PRIVACY.md](PRIVACY.md).
 
 ## Install (load unpacked)
 
@@ -129,3 +133,16 @@ test/           Test page, headless runner, chrome stub and test suites
 - **Some pages are off limits.** Chrome hides its own pages and the Web Store from extensions.
 - **Removing the extension deletes your library.** Reloading or updating doesn't.
 - **Requires Chrome 116 or newer.**
+
+## Publishing to the Chrome Web Store
+
+Everything the store asks for is in [store/](store/): the listing text, permission
+justifications and privacy answers ([store/LISTING.md](store/LISTING.md)), five 1280×800
+screenshots and two promo tiles. The privacy policy is [PRIVACY.md](PRIVACY.md).
+
+1. Raise `version` in `manifest.json` for every new upload.
+2. Build the zip: `powershell -ExecutionPolicy Bypass -File store\pack.ps1` (writes `dist/stash-<version>.zip`).
+3. Upload it in the developer dashboard and fill in the fields from `store/LISTING.md`.
+
+To retake the screenshots, serve this folder (`python -m http.server`) and open
+`/store/demo.html?page=library` or `?page=popup`. It's the real UI with a made-up library.

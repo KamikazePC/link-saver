@@ -109,12 +109,12 @@
     assert.equal(document.activeElement, chip, 'focus back on the chip');
     assert.equal(chip.getAttribute('aria-expanded'), 'false');
     await until(() => !document.body.contains(panel), 'panel removed after collapsing');
-    assert.equal(chip.textContent, 'Buy ▾');
+    assert.equal(chip.textContent, 'Buy');
   });
 
   test('popup: save detects the kind, labels the note, and files into the chosen collection', async () => {
     const p = await openPopup();
-    assert.equal(p.$('.kind-chip').textContent, 'Look ▾');
+    assert.equal(p.$('.kind-chip').textContent, 'Look');
     assert.equal(p.$('.preview').dataset.kind, 'look');
     assert.equal(p.$('.title').textContent, 'Swiss Style posters');
     assert.includes(p.$('.site').textContent, 'pinterest.com');
@@ -123,7 +123,7 @@
     p.type('textarea', 'Layout ideas');
     p.button('Rebrand inspo').click();
     assert.equal(p.$('button[type=submit]').textContent, 'Save to Rebrand inspo');
-    p.button('☆ Pin to top').click();
+    p.button('Pin to top').click();
     p.submit();
     await until(() => p.$('.screen-saved'), 'saved screen');
     const s = p.chrome.data[`link:${PIN_URL}`];
@@ -193,7 +193,7 @@
     assert.equal(menuItems().length, 0); assert.equal(document.activeElement, chip, 'focus returns to the chip');
     assert.equal(p.closed, 0, 'Escape closed the menu, not the popup');
     chip.click(); menuItems().find((b) => b.textContent.startsWith('Watch')).click();
-    assert.equal(p.$('.kind-chip').textContent, 'Watch ▾'); assert.equal(p.$('.preview').dataset.kind, 'watch');
+    assert.equal(p.$('.kind-chip').textContent, 'Watch'); assert.equal(p.$('.preview').dataset.kind, 'watch');
     p.submit(); await until(() => p.$('.screen-saved'), 'saved');
     assert.equal(p.chrome.data[`link:${PIN_URL}`].kind, 'watch');
   });
@@ -203,7 +203,7 @@
     p.button('+ New').click();
     const input = p.$('.chip-input'); input.value = 'Posters';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    await until(() => p.button('✓ Posters'), 'new chip selected');
+    await until(() => p.button('Posters') && p.button('Posters').getAttribute('aria-pressed') === 'true', 'new chip selected');
     assert.ok(p.chrome.data.collections.some((c) => c.name === 'Posters'));
     assert.equal(p.$('button[type=submit]').textContent, 'Save to Posters');
   });
@@ -225,7 +225,7 @@
     assert.includes(p.$('.saved-badge').textContent, 'Saved on');
     assert.includes(p.text(), 'Opened 3 times');
     assert.equal(p.$('textarea').value, 'for the rebrand');
-    assert.ok(p.button('✓ Rebrand inspo'));
+    assert.equal(p.button('Rebrand inspo').getAttribute('aria-pressed'), 'true', 'its collection is ticked');
     p.type('textarea', 'updated'); p.button('Recipes').click();
     p.button('Save changes').click();
     await until(() => /Changes saved/.test(p.$('.status').textContent), 'confirmation');
@@ -301,16 +301,16 @@
     const drafts = createMemoryStorage();
     const a = await openPopup({ drafts }); a.type('textarea', 'half-written'); a.button('Recipes').click();
     const b = await openPopup({ drafts });
-    assert.equal(b.$('textarea').value, 'half-written'); assert.ok(b.button('✓ Recipes'));
+    assert.equal(b.$('textarea').value, 'half-written'); assert.equal(b.button('Recipes').getAttribute('aria-pressed'), 'true');
     const c = await openPopup({ drafts, tab: { id: 2, url: 'https://other.com/', title: 'Other' } });
     assert.equal(c.$('textarea').value, '');
   });
 
-  test('popup: Library ↗ opens the library tab; Escape closes the popup', async () => {
+  test('popup: Library opens the library tab; Escape closes the popup', async () => {
     const p = await openPopup();
     p.root.firstChild.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     assert.equal(p.closed, 1);
-    p.button('Library ↗').click();
+    p.button('Library').click();
     await until(() => p.chrome.createdTabs.length === 1, 'tab');
     assert.equal(p.chrome.createdTabs[0].url, 'chrome-extension://test-id/library.html');
   });

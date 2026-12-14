@@ -45,7 +45,7 @@
     const l = await openLibrary();
     assert.includes(l.$('.display').textContent, 'Your library');
     const sections = l.$$('.section-head h2').map((h) => h.textContent);
-    assert.deepEqual(sections, ['★ Pinned', 'Collections', 'Recently saved']);
+    assert.deepEqual(sections, ['Pinned', 'Collections', 'Recently saved']);
     const pinned = [...l.$$('.grid')[0].querySelectorAll('.card-title')].map((a) => a.textContent);
     assert.deepEqual(pinned, ['Kinetic type reel', 'Blue risograph poster series']);
     const folders = l.$$('.folder');

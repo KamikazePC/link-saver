@@ -30,18 +30,60 @@
     return t.content.firstChild;
   }
 
+  // One icon set: a 24px grid, 2px strokes with round ends and joins, outlines only (filled
+  // only for an "on" state). The size is set where it is used; the drawing never changes.
+  // Colour comes from the text around it (currentColor). The kinds' icons live in kinds.js.
+  const LOGO = '<svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="15.5" fill="#C6FF00" stroke="#111"/><path d="M11 9.5h10v13.5l-5-3.6-5 3.6z" fill="#111"/></svg>';
+  const STAR = 'M12 3.8l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.6-5 2.6.9-5.6-4-4 5.6-.8z';
+  const TICK = '<path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/>';
   const ICONS = {
-    logo: '<svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="15.5" fill="#C6FF00" stroke="#111"/><path d="M11 9.5h10v13.5l-5-3.6-5 3.6z" fill="#111"/></svg>',
-    search: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="2"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
-    folder: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
-    edit: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
-    grid: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="2"/></svg>',
-    list: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
-    sun: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
-    moon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
-    more: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>',
+    folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
+    grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+    list: '<path d="M9.5 6.5H20M9.5 12H20M9.5 17.5H20"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="2.6"/>',
+    menu: '<path d="M4 6.5h16M4 12h16M4 17.5h16"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+    more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
+    'chevron-down': '<path d="M6 9.5l6 6 6-6"/>',
+    'arrow-right': '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    'arrow-up-right': '<path d="M7.5 16.5l9-9M9 7.5h7.5V15"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
+    star: `<path d="${STAR}"/>`,
+    'star-filled': `<path d="${STAR}" fill="currentColor"/>`,
+    // The pin toggle's star: an outline with a fill layer that CSS floods in when pinned.
+    pin: `<path class="star-fill" d="${STAR}" fill="currentColor" stroke="none"/><path d="${STAR}"/>`,
+    check: TICK,
+    close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    trash: '<g class="lid"><path d="M4.5 7h15M9.5 7V4.5h5V7"/></g><path d="M6.5 7l.9 12a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12M10 11v5.5M14 11v5.5"/>',
+    undo: '<path d="M9 13.5L4.5 9 9 4.5M4.5 9H14a5.5 5.5 0 0 1 0 11h-3"/>',
+    copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6.5a2.5 2.5 0 0 0-2.5-2.5H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/>',
+    download: '<g class="arrow"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/></g><path d="M5 20h14"/>',
   };
-  const icon = (name) => svg(ICONS[name]);
+  // Where each icon is usually drawn; pass a size to override.
+  const ICON_SIZE = { search: 18, sun: 18, moon: 18, edit: 14, close: 16, check: 14, pin: 14, 'chevron-down': 14, 'arrow-up-right': 14, 'star-filled': 16 };
+  function icon(name, size = ICON_SIZE[name] || 16, extraClass = '') {
+    if (name === 'logo') return svg(LOGO);
+    if (!ICONS[name]) return svg(kindIcon(name, size)); // a kind
+    return svg(`<svg class="i i-${name}${extraClass ? ` ${extraClass}` : ''}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`);
+  }
+
+  // Icon motion plays only for a pointer press and never under reduced motion: a keyboard
+  // press changes the state at once (see base.css [data-instant]).
+  const flourish = (e) => !!(e && e.detail > 0) && !reducedMotion();
+  function instant(el) {
+    el.dataset.instant = '';
+    requestAnimationFrame(() => requestAnimationFrame(() => { delete el.dataset.instant; }));
+  }
+  // A star pops once as it fills; a tick draws itself left to right.
+  function popIcon(el) {
+    if (el && el.animate) el.animate([{ transform: 'scale(0.85)' }, { transform: 'none' }], { duration: 240, easing: 'linear(0, 0.21 8%, 0.6 18%, 0.89 28%, 1.04 38%, 1.09 46%, 1.07 55%, 1.02 66%, 0.99 78%, 1)' });
+  }
+  function drawTick(el) {
+    const path = el && el.querySelector('path');
+    if (path && path.animate) path.animate([{ strokeDasharray: 1, strokeDashoffset: 1 }, { strokeDasharray: 1, strokeDashoffset: 0 }], { duration: 250, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+  }
 
   const kindLabel = (k) => kindById(k).label;
   const kindChip = (k, { text, tag = 'span', ...props } = {}) => h(tag, { class: 'chip', dataset: { kind: k }, ...props }, text || kindLabel(k));
@@ -85,7 +127,7 @@
       const toast = h('div', { class: 'toast motion-toast' },
         h('span', {}, message),
         actionLabel ? h('button', { type: 'button', class: 'link-btn', onclick: () => { close(); onAction(); } }, actionLabel) : null,
-        h('button', { type: 'button', class: 'close', 'aria-label': 'Close message', onclick: close }, '×'));
+        h('button', { type: 'button', class: 'close', 'aria-label': 'Close message', onclick: close }, icon('close')));
       region.append(toast);
       return { close, el: toast };
     }
@@ -345,9 +387,11 @@
       const now = chosen || savedTheme(store) || systemTheme();
       const label = now === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
       b.setAttribute('aria-label', label); b.title = label; b.dataset.theme = now;
-      b.replaceChildren(icon(now === 'dark' ? 'sun' : 'moon'));
     };
-    b.addEventListener('click', () => {
+    // Both drawings stay in the button; CSS turns one into the other (base.css).
+    b.append(icon('sun'), icon('moon'));
+    b.addEventListener('click', (e) => {
+      if (!flourish(e)) instant(b);
       const next = (chosen || savedTheme(store) || systemTheme()) === 'dark' ? 'light' : 'dark';
       chosen = next;
       try { store.setItem(THEME_KEY, next); } catch { /* still switch for this visit */ }
@@ -359,5 +403,5 @@
     return b;
   }
 
-  root.StashUI = { THEME_KEY, applyTheme, themeToggle, h, svg, icon, kindChip, kindTile, kindLabel, folderTile, summarizeKinds, createToaster, openMenu, closeOpenMenu, openKindPicker, flip, reducedMotion, dial, setDial };
+  root.StashUI = { THEME_KEY, applyTheme, themeToggle, h, svg, icon, flourish, instant, popIcon, drawTick, kindChip, kindTile, kindLabel, folderTile, summarizeKinds, createToaster, openMenu, closeOpenMenu, openKindPicker, flip, reducedMotion, dial, setDial };
 })(globalThis);

@@ -187,7 +187,7 @@
       const pinned = items.filter((i) => i.pinned).sort((a, b) => b.visits - a.visits || String(b.savedAt).localeCompare(String(a.savedAt)));
       const parts = [h('div', { class: 'page-head' }, h('h1', { class: 'display' }, 'Your library'), h('p', { class: 'mono muted' }, ...saves('home:total', items.length), ' · ', count('home:week', week), ' this week'))];
       const banner = picturesBanner(); if (banner) parts.push(banner);
-      if (pinned.length) parts.push(sectionHead('★ Pinned'), itemsBlock(pinned, 'grid'));
+      if (pinned.length) parts.push(sectionHead([U.icon('star-filled', 18), 'Pinned']), itemsBlock(pinned, 'grid'));
       parts.push(sectionHead('Collections', count('home:collections', collections.length), newCollectionLink()));
       if (collections.length) parts.push(h('div', { class: 'folders' }, collections.map(folderFor)));
       else parts.push(h('p', { class: 'muted' }, 'Group saves into collections. Each one becomes a folder here.'));
@@ -222,7 +222,7 @@
             : 'Search';
       const head = q ? `${results.length} ${results.length === 1 ? 'result' : 'results'} for “${q}”` : title;
       const chips = h('div', { class: 'chips' });
-      if (route.type !== 'home' && route.type !== 'search') chips.append(h('a', { class: 'chip', href: buildRoute({ type: q ? 'search' : 'home', q }), dataset: route.type === 'kind' ? { kind: route.value } : {}, 'aria-label': `Remove filter: ${title}` }, `${filterLabel(route)}  ×`));
+      if (route.type !== 'home' && route.type !== 'search') chips.append(h('a', { class: 'chip', href: buildRoute({ type: q ? 'search' : 'home', q }), dataset: route.type === 'kind' ? { kind: route.value } : {}, 'aria-label': `Remove filter: ${title}` }, filterLabel(route), U.icon('close', 14)));
       const parts = [chips.children.length ? chips : null, h('div', { class: 'page-head' }, h('h1', { class: q ? 'title-24' : 'display' }, head), !q && results.length ? viewSeg : null)];
       if (!results.length) {
         parts.push(h('div', { class: 'empty small' }, h('p', {}, q ? `No saves match “${q}”${route.type !== 'search' ? ' with this filter' : ''}.` : 'Nothing here yet.'), q ? h('button', { type: 'button', class: 'btn', onclick: () => { searchInput.value = ''; searchInput.dispatchEvent(new Event('input')); } }, 'Clear search') : null));
@@ -486,7 +486,7 @@
       const title = h('input', { class: 'field', type: 'text', value: item.title, maxlength: String(S.LIMITS.title), id: 'edit-title' });
       const note = h('textarea', { class: 'field', id: 'edit-note', rows: '3', maxlength: String(S.LIMITS.note), placeholder: 'For the rebrand moodboard' }); note.value = item.note;
       const kinds = h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'Kind' }, K.KINDS.map((k) => h('button', { type: 'button', class: 'chip', role: 'radio', 'aria-checked': String(k.id === state.kind), dataset: { kind: k.id }, onclick: (e) => { state.kind = k.id; for (const b of kinds.children) b.setAttribute('aria-checked', String(b.dataset.kind === k.id)); e.currentTarget.focus(); } }, k.label)));
-      const cols = h('div', { class: 'chips', role: 'group', 'aria-label': 'Collections' }, collections.map((c) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(state.collections.includes(c.id)), onclick: (e) => { const on = state.collections.includes(c.id); state.collections = on ? state.collections.filter((x) => x !== c.id) : [...state.collections, c.id]; e.currentTarget.setAttribute('aria-pressed', String(!on)); e.currentTarget.textContent = !on ? `✓ ${c.name}` : c.name; } }, state.collections.includes(c.id) ? `✓ ${c.name}` : c.name)));
+      const cols = h('div', { class: 'chips', role: 'group', 'aria-label': 'Collections' }, collections.map((c) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(state.collections.includes(c.id)), onclick: (e) => { const on = state.collections.includes(c.id); state.collections = on ? state.collections.filter((x) => x !== c.id) : [...state.collections, c.id]; const b = e.currentTarget; b.setAttribute('aria-pressed', String(!on)); if (on) b.firstChild.remove(); else { b.prepend(U.icon('check')); if (U.flourish(e)) U.drawTick(b.firstChild); } } }, state.collections.includes(c.id) ? U.icon('check') : null, c.name)));
       const status = h('p', { class: 'status', role: 'status' });
       const dialog = h('dialog', { class: 'dialog', 'aria-labelledby': 'edit-heading' });
       const form = h('form', { method: 'dialog', class: 'dialog-form' },
@@ -544,7 +544,7 @@
         return h('div', { class: 'banner', role: 'status' },
           h('div', { class: 'banner-text' }, h('strong', {}, `Added ${backfill.added} ${backfill.added === 1 ? 'picture' : 'pictures'}.`),
             none ? h('span', { class: 'muted' }, `${none} ${none === 1 ? 'site doesn’t' : 'sites don’t'} share a preview image. They get a picture next time you open the Stash popup on that page.`) : null),
-          h('button', { type: 'button', class: 'icon-btn round', 'aria-label': 'Close message', onclick: () => { backfill = null; renderMain(); } }, '×'));
+          h('button', { type: 'button', class: 'icon-btn round', 'aria-label': 'Close message', onclick: () => { backfill = null; renderMain(); } }, U.icon('close')));
       }
       if (!missing.length || readPref(BACKFILL_KEY)) return null;
       return h('div', { class: 'banner' },

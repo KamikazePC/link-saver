@@ -28,6 +28,7 @@ body { width: 360px; }
   transition-property: background-color; transition-duration: 200ms; transition-timing-function: ease;
 }
 .saved-badge {
+  display: inline-flex; align-items: center; gap: 5px;
   position: absolute; right: 12px; bottom: 12px; padding: 5px 12px;
   border: 2px solid #111111; border-radius: var(--r-pill); background: #FFFFFF; color: #111111;
   font-size: 12px; font-weight: 800;

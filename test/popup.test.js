@@ -137,6 +137,25 @@
     await until(() => /saves in Rebrand inspo/.test(p.$('.screen-saved .mono').textContent) && !p.$('.saved-art .folder.is-open') && p.$('.saved-art .summary').textContent === p.$('.screen-saved .mono').textContent.replace(' in Rebrand inspo', ''), 'folder closes on the new save with the count in step');
   });
 
+  test('popup: counts are dials that roll only the digits that change and still read as plain numbers', async () => {
+    const U = globalThis.StashUI;
+    const d = U.dial(29);
+    document.body.append(d);
+    assert.equal(d.textContent, '29');
+    assert.deepEqual([...d.querySelectorAll('.dg')].map((w) => w.dataset.d), ['2', '9']);
+    U.setDial(d, 30);
+    assert.equal(d.textContent, '30', 'the text is the new number at once');
+    const rolling = [...d.querySelectorAll('.dg')];
+    assert.deepEqual(rolling.map((w) => w.dataset.o), ['2', '9'], 'both digits roll from 29 to 30');
+    U.setDial(d, 31);
+    assert.deepEqual([...d.querySelectorAll('.dg')].map((w) => w.dataset.o), [undefined, '0'], 'only the ones roll from 30 to 31');
+    await until(() => [...d.querySelectorAll('.dg')].every((w) => w.dataset.o === undefined), 'dial settles');
+    assert.deepEqual([...d.querySelectorAll('.dg')].map((w) => w.dataset.d), ['3', '1']);
+    U.setDial(d, 9);
+    await until(() => d.querySelectorAll('.dg').length === 1, 'a dropped digit rolls away');
+    d.remove();
+  });
+
   test('popup: a new save starts with no collection picked, even right after filing one', async () => {
     const drafts = createMemoryStorage();
     const a = await openPopup({ drafts });

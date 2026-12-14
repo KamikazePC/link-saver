@@ -55,7 +55,7 @@
       return h('header', { class: 'top' },
         U.icon('logo'),
         h('span', { class: 'brand' }, 'Stash'),
-        h('span', { class: 'chip' }, `${total} ${total === 1 ? 'save' : 'saves'}`),
+        h('span', { class: 'chip total' }, U.dial(total), h('span', { class: 'unit' }, total === 1 ? ' save' : ' saves')),
         h('button', { type: 'button', class: 'link-btn small', onclick: () => openLibrary() }, 'Library ↗'));
     }
 
@@ -249,11 +249,18 @@
         h('span', { class: 'new-title' }, item.title));
       folder.querySelector('.rig').insertBefore(newSheet, folder.querySelector('.front'));
       const art = h('div', { class: 'saved-art', 'aria-hidden': 'true' }, folder);
-      const countLine = h('p', { class: 'mono muted' });
-      const showCount = (n) => {
-        const text = `${n} ${n === 1 ? 'save' : 'saves'}`;
-        folder.querySelector('.summary').textContent = text;
-        countLine.textContent = `${text}${cid ? ` in ${name}` : ''}`;
+      // Counts are dials: they show the old numbers until the new save lands, then roll.
+      const summary = folder.querySelector('.summary');
+      const sumDial = U.dial(count), sumUnit = h('span', {});
+      summary.replaceChildren(sumDial, sumUnit);
+      const lineDial = U.dial(count), lineUnit = h('span', {});
+      const countLine = h('p', { class: 'mono muted' }, lineDial, lineUnit);
+      const showCount = (n, { animate = true, totalNow = total } = {}) => {
+        const unit = n === 1 ? ' save' : ' saves';
+        U.setDial(sumDial, n, { animate }); sumUnit.textContent = unit;
+        U.setDial(lineDial, n, { animate }); lineUnit.textContent = `${unit}${cid ? ` in ${name}` : ''}`;
+        const top = container.querySelector('.top .total');
+        if (top) { U.setDial(top.querySelector('.dial'), totalNow, { animate }); top.querySelector('.unit').textContent = totalNow === 1 ? ' save' : ' saves'; }
       };
       const undo = h('button', { type: 'button', class: 'btn' }, 'Undo');
       undo.addEventListener('click', async () => {
@@ -280,8 +287,8 @@
 
     async function fileIntoFolder(folder, sheet, count, showCount) {
       const pages = [...folder.querySelectorAll('.folder-page:not(.new-sheet)')];
-      if (U.reducedMotion() || !sheet.animate) { stepBack(pages); showCount(count); return; }
-      showCount(Math.max(count - 1, 0));
+      if (U.reducedMotion() || !sheet.animate) { stepBack(pages); showCount(count, { animate: false }); return; }
+      showCount(Math.max(count - 1, 0), { animate: false, totalNow: Math.max(total - 1, 0) });
       // Start above the folder (top of the picture), then lift and drop into the front slot.
       let y = -(folder.offsetHeight * PAGE_TOPS[2] / 100 + 34);
       sheet.style.translate = `0 ${y}px`;

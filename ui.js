@@ -298,6 +298,35 @@
     }
   }
 
+  // ---------- Dial: a count that rolls like an odometer ----------
+  // Each digit sits in a clipped window (base.css .dial). When the number changes, only the digits
+  // that differ roll: the old one slides out the bottom as the new one drops in from the top
+  // (counting down reverses it), ones first, then tens a beat later. The digits are drawn by CSS, so
+  // the element's text (what screen readers and tests read) is just the number.
+  const DIAL = { duration: 420, gap: 45, easing: 'linear(0, 0.21 8%, 0.6 18%, 0.89 28%, 1.04 38%, 1.09 46%, 1.07 55%, 1.02 66%, 0.99 78%, 1)' };
+  function dial(n) { const el = h('span', { class: 'dial' }); setDial(el, n, { animate: false }); return el; }
+  function setDial(el, to, { animate = true } = {}) {
+    const from = el.dataset.n === undefined ? null : Number(el.dataset.n);
+    el.dataset.n = to;
+    const windows = (digits) => [...digits].map((d) => h('span', { class: 'dg', 'aria-hidden': 'true', dataset: { d } }));
+    const text = h('span', { class: 'dial-text' }, String(to));
+    if (from === null || !animate || from === to || reducedMotion() || !el.animate) { el.replaceChildren(text, ...windows(String(to))); return; }
+    const a = String(from), b = String(to), len = Math.max(a.length, b.length);
+    const A = a.padStart(len, ' '), B = b.padStart(len, ' ');
+    const dir = to > from ? 1 : -1; // 1: the new digit comes from the top
+    el.replaceChildren(text);
+    for (let k = 0; k < len; k++) {
+      const o = A[k], n = B[k];
+      if (o === n) { if (n !== ' ') el.append(...windows(n)); continue; }
+      const w = h('span', { class: 'dg', 'aria-hidden': 'true', dataset: { d: n === ' ' ? '' : n, o: o === ' ' ? '' : o } });
+      el.append(w);
+      const opts = { duration: DIAL.duration, delay: (len - 1 - k) * DIAL.gap, easing: DIAL.easing, fill: 'both' };
+      if (o !== ' ') w.animate([{ transform: 'translateY(0)', opacity: 1 }, { transform: `translateY(${dir * 100}%)`, opacity: 0 }], { ...opts, pseudoElement: '::before' });
+      if (n !== ' ') w.animate([{ transform: `translateY(${-dir * 100}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { ...opts, pseudoElement: '::after' });
+      setTimeout(() => { if (n === ' ') w.remove(); else delete w.dataset.o; }, opts.duration + opts.delay);
+    }
+  }
+
   // ---------- Light / dark ----------
   // Stash follows the system until the library's toggle picks one; the choice is shared by the
   // library and the popup (same extension storage) and set as data-theme on <html> (base.css).
@@ -330,5 +359,5 @@
     return b;
   }
 
-  root.StashUI = { THEME_KEY, applyTheme, themeToggle, h, svg, icon, kindChip, kindTile, kindLabel, folderTile, summarizeKinds, createToaster, openMenu, closeOpenMenu, openKindPicker, flip, reducedMotion };
+  root.StashUI = { THEME_KEY, applyTheme, themeToggle, h, svg, icon, kindChip, kindTile, kindLabel, folderTile, summarizeKinds, createToaster, openMenu, closeOpenMenu, openKindPicker, flip, reducedMotion, dial, setDial };
 })(globalThis);

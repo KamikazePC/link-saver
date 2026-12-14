@@ -304,6 +304,14 @@ button.chip { cursor: pointer; }
   }
   .btn:not(:disabled):active, .icon-btn:active, button.chip:active, .folder:active { scale: 0.96; }
 }
+/* Dial (ui.js dial): digits in clipped windows, drawn by CSS. ::before is the digit rolling out,
+   ::after the one rolling in (or resting). The plain number stays in the text for screen readers. */
+.dial { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dial-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.dial .dg { display: inline-block; position: relative; width: 1ch; height: 1lh; overflow: hidden; vertical-align: bottom; }
+.dial .dg::before, .dial .dg::after { position: absolute; inset: 0; text-align: center; }
+.dial .dg::before { content: attr(data-o); }
+.dial .dg::after { content: attr(data-d); }
 .fade-in { animation: fade-in 150ms ease-out both; }
 @keyframes fade-in { from { opacity: 0; } }
 

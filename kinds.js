@@ -6,7 +6,7 @@
   // Icons use currentColor so CSS decides the colour.
   const ICON_PATHS = {
     read: '<path d="M5 7h14M5 12h14M5 17h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-    watch: '<path d="M9 6.5l9 5.5-9 5.5z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+    watch: '<path d="M8.5 6.2v11.6L18 12z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
     look: '<rect x="4" y="5" width="16" height="14" rx="2" stroke="currentColor" stroke-width="2"/><path d="M4.5 16.5l5-5 4 4 2-2 4 4" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="15.5" cy="9.5" r="1.5" fill="currentColor"/>',
     listen: '<path d="M4 10v4M8 7v10M12 9v6M16 5v14M20 10v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     use: '<path d="M9 7l-5 5 5 5M15 7l5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',

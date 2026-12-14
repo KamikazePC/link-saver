@@ -304,6 +304,38 @@ button.chip { cursor: pointer; }
   }
   .btn:not(:disabled):active, .icon-btn:active, button.chip:active, .folder:active { scale: 0.96; }
 }
+/* ---------- Icons (ui.js icon): one 24px drawing, sized where it is used ---------- */
+.i { flex: none; }
+.link-btn .i { vertical-align: -2px; margin-inline-start: 2px; }
+.toast .close { display: inline-grid; place-items: center; }
+.section-head h2 .i { vertical-align: -1px; margin-inline-end: 6px; }
+
+/* Icon states. Only icons whose meaning changes move; a keyboard press skips the motion. */
+.kind-chip[aria-expanded="true"] .i-chevron-down { rotate: 180deg; }
+.pin-toggle .star-fill { clip-path: circle(0% at 50% 55%); }
+.pin-toggle[aria-pressed="true"] .star-fill { clip-path: circle(75% at 50% 55%); }
+.theme-toggle { position: relative; }
+.theme-toggle .i { position: absolute; inset: 0; margin: auto; }
+/* The button shows where you'd go: a sun in dark mode, a moon in light. */
+.theme-toggle .i-sun, .theme-toggle[data-theme="dark"] .i-moon { opacity: 0; transform: rotate(90deg) scale(0.8); filter: blur(2px); }
+.theme-toggle[data-theme="dark"] .i-moon { transform: rotate(-90deg) scale(0.8); }
+.theme-toggle[data-theme="dark"] .i-sun { opacity: 1; transform: none; filter: none; }
+@media (prefers-reduced-motion: no-preference) {
+  /* Pinning floods the star from its centre; unpinning drains it, quicker. */
+  .pin-toggle .star-fill { transition: clip-path 140ms var(--ease-out); }
+  .pin-toggle[aria-pressed="true"] .star-fill { transition-duration: 240ms; }
+  .kind-chip .i-chevron-down { transition: rotate 200ms var(--ease-out); }
+  /* One icon turning over, not two swapping: a quarter turn, blurred through the crossfade. */
+  .theme-toggle .i { transition: opacity 220ms ease-out, transform 220ms var(--ease-out), filter 220ms ease-out; }
+}
+/* Reduced motion: the state still changes, as a short fade; nothing turns or floods. */
+@media (prefers-reduced-motion: reduce) {
+  .pin-toggle .star-fill { clip-path: none; opacity: 0; transition: opacity 120ms ease; }
+  .pin-toggle[aria-pressed="true"] .star-fill { opacity: 1; }
+  .theme-toggle .i { transform: none !important; filter: none !important; transition: opacity 120ms ease; }
+}
+[data-instant], [data-instant] * { transition: none !important; }
+
 /* Dial (ui.js dial): digits in clipped windows, drawn by CSS. ::before is the digit rolling out,
    ::after the one rolling in (or resting). The plain number stays in the text for screen readers. */
 .dial { font-variant-numeric: tabular-nums; white-space: nowrap; }

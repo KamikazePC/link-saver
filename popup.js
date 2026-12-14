@@ -56,7 +56,7 @@
         U.icon('logo'),
         h('span', { class: 'brand' }, 'Stash'),
         h('span', { class: 'chip total' }, U.dial(total), h('span', { class: 'unit' }, total === 1 ? ' save' : ' saves')),
-        h('button', { type: 'button', class: 'link-btn small', onclick: () => openLibrary() }, 'Library ↗'));
+        h('button', { type: 'button', class: 'link-btn small', onclick: () => openLibrary() }, 'Library', U.icon('arrow-up-right')));
     }
 
     async function openLibrary(hash) {
@@ -78,8 +78,10 @@
         const img = h('img', { class: 'preview-img', src: dataUrl, alt: '' });
         tile.firstChild.replaceWith(img); tile.classList.add('has-thumb');
       };
-      const chip = h('button', { type: 'button', class: 'chip kind-chip', dataset: { kind: state.kind }, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': `Kind: ${U.kindLabel(state.kind)}. Change kind` }, `${U.kindLabel(state.kind)} ▾`);
-      chip.addEventListener('click', () => {
+      const chip = h('button', { type: 'button', class: 'chip kind-chip', dataset: { kind: state.kind }, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': `Kind: ${U.kindLabel(state.kind)}. Change kind` }, h('span', {}, U.kindLabel(state.kind)), U.icon('chevron-down'));
+      chip.addEventListener('click', (e) => {
+        // The chevron turns over with the picker (base.css); a keyboard press turns it at once.
+        if (!U.flourish(e)) U.instant(chip);
         U.openKindPicker(chip, {
           current: state.kind,
           onSelect: (id) => {
@@ -88,7 +90,7 @@
             // Swap only the icon so the chip stays in place (and keeps focus).
             tile.dataset.kind = k.id;
             if (!tile.classList.contains('has-thumb')) tile.firstChild.replaceWith(U.svg(K.kindIcon(k.id, 40)));
-            chip.dataset.kind = k.id; chip.textContent = `${k.label} ▾`; chip.setAttribute('aria-label', `Kind: ${k.label}. Change kind`);
+            chip.dataset.kind = k.id; chip.firstChild.textContent = k.label; chip.setAttribute('aria-label', `Kind: ${k.label}. Change kind`);
           },
         });
       });
@@ -123,16 +125,21 @@
 
     // Collection chips: toggle any number; "+ New" turns into a name field.
     function collectionPicker(state, onChange) {
+      let justOn = null; // the chip a pointer just turned on: its tick draws itself
       const wrap = h('div', { class: 'collections', role: 'group', 'aria-label': 'Collections' });
       const label = h('p', { class: 'caps' }, 'Collection');
       function render() {
         wrap.replaceChildren(...collections.map((c) => {
           const on = state.collections.includes(c.id);
-          return h('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick: () => {
+          const b = h('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick: (e) => {
             state.collections = on ? state.collections.filter((x) => x !== c.id) : [...state.collections, c.id];
+            justOn = !on && U.flourish(e) ? c.id : null;
             render(); onChange(); wrap.querySelector(`[data-id="${c.id}"]`).focus();
-          }, dataset: { id: c.id } }, on ? `✓ ${c.name}` : c.name);
+          }, dataset: { id: c.id } }, on ? U.icon('check') : null, c.name);
+          return b;
         }), newChip());
+        if (justOn) U.drawTick(wrap.querySelector(`[data-id="${justOn}"] svg`));
+        justOn = null;
       }
       function newChip() {
         const b = h('button', { type: 'button', class: 'chip dashed' }, '+ New');
@@ -160,9 +167,15 @@
     }
 
     function pinToggle(state, onChange) {
-      const b = h('button', { type: 'button', class: 'chip', 'aria-pressed': String(!!state.pinned) });
-      const sync = () => { b.textContent = state.pinned ? '★ Pinned to top' : '☆ Pin to top'; b.setAttribute('aria-pressed', String(!!state.pinned)); };
-      b.addEventListener('click', () => { state.pinned = !state.pinned; sync(); onChange && onChange(); });
+      const label = h('span', {});
+      const b = h('button', { type: 'button', class: 'chip pin-toggle', 'aria-pressed': String(!!state.pinned) }, U.icon('pin'), label);
+      const sync = () => { label.textContent = state.pinned ? 'Pinned to top' : 'Pin to top'; b.setAttribute('aria-pressed', String(!!state.pinned)); };
+      // Pinning floods the star and pops it once; unpinning drains it, quicker (base.css).
+      b.addEventListener('click', (e) => {
+        state.pinned = !state.pinned;
+        if (!U.flourish(e)) U.instant(b); else if (state.pinned) U.popIcon(b.firstChild);
+        sync(); onChange && onChange();
+      });
       sync();
       return b;
     }
@@ -309,7 +322,7 @@
 
     function renderAlready(item, notice) {
       const state = { ...item };
-      const badge = h('span', { class: 'saved-badge' }, `★ Saved on ${S.formatDate(item.savedAt)}`);
+      const badge = h('span', { class: 'saved-badge' }, U.icon('star-filled', 12), `Saved on ${S.formatDate(item.savedAt)}`);
       const note = noteField(state);
       const save = h('button', { type: 'button', class: 'btn btn-primary' }, 'Save changes');
       save.addEventListener('click', async () => {

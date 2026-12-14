@@ -54,7 +54,8 @@
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; }
 .card { position: relative; display: grid; align-content: start; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper) var(--control); overflow: hidden; }
 .card-preview { display: grid; place-items: center; height: 132px; border-bottom: 1px solid #111111; color: var(--on-kind); background: var(--grain-soft) var(--kind); }
-.card-body { display: grid; gap: 6px; padding: 14px; }
+.card-body { display: grid; gap: 2px; padding: 10px 12px 12px; }
+.card-note { margin-top: 4px; }
 .card-title { font-weight: 700; font-size: 15px; line-height: 19px; text-decoration: none; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .card-title:hover { text-decoration: underline; }
@@ -69,6 +70,18 @@
 }
 .card:focus-within .card-actions { opacity: 1; pointer-events: auto; }
 @media (hover: hover) { .card:hover .card-actions { opacity: 1; pointer-events: auto; } }
+/* Hover: the card lifts 2px onto a hard shadow and its picture zooms a little inside its frame.
+   Pointer devices only; under reduced motion it keeps the shadow and nothing moves. */
+@media (hover: hover) {
+  .card:hover { box-shadow: 0 3px 0 var(--line); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .card { transition-property: translate, box-shadow; transition-duration: 200ms; transition-timing-function: var(--ease-out); }
+  .card:hover { translate: 0 -2px; }
+  .card-preview > img, .card-preview > svg { transition: scale 300ms var(--ease-out); }
+  .card:hover .card-preview > img { scale: 1.03; }
+  .card:hover .card-preview > svg { scale: 1.08; }
+}
 /* Narrow cards: tighter pills, so all four actions always fit inside the card. */
 .card { container-type: inline-size; }
 @container (max-width: 250px) {

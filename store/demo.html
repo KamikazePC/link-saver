@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stash demo</title>
+<!-- The real library or popup page, with a made-up library, for store screenshots.
+     Serve the link-saver folder over http and open /store/demo.html?page=library (or ?page=popup).
+     Add &theme=dark for dark mode, &hash=... to open a route in the library, or &open=<collection name>. -->
+<script src="../test/chrome-stub.js"></script>
+<script src="../kinds.js"></script>
+<script src="../links.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<main id="app-popup" hidden></main>
+<script>
+(async function () {
+  const q = new URLSearchParams(location.search);
+  const page = q.get('page') || 'library';
+
+  // A picture standing in for each page: a coloured hero with headline bars.
+  function picture(bg, fg, accent) {
+    const c = document.createElement('canvas'); c.width = 640; c.height = 400;
+    const g = c.getContext('2d');
+    g.fillStyle = bg; g.fillRect(0, 0, 640, 400);
+    g.fillStyle = fg; g.fillRect(0, 0, 640, 40);
+    g.fillStyle = accent; g.beginPath(); g.arc(470, 220, 110, 0, Math.PI * 2); g.fill();
+    g.fillStyle = fg; g.fillRect(40, 120, 300, 28); g.fillRect(40, 160, 240, 28);
+    g.globalAlpha = 0.5; for (let i = 0; i < 4; i++) g.fillRect(40, 220 + i * 22, 280 - i * 30, 10);
+    return c.toDataURL('image/jpeg', 0.9);
+  }
+  const saves = [
+    ['https://www.typewolf.com/site-of-the-day/swiss-poster-archive', 'Swiss Style posters, 1950–1970', 'look', ['Rebrand inspo'], 'The grid on the 1962 ones', true, ['#F4D03F', '#111', '#E74C3C']],
+    ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'How Pentagram designs a logo in a week', 'watch', ['Rebrand inspo'], '', false, ['#1d1d1d', '#fff', '#FF3B30']],
+    ['https://www.are.na/block/blue-risograph-series', 'Blue risograph poster series', 'look', ['Rebrand inspo'], '', false, ['#2F6BFF', '#fff', '#FFD60A']],
+    ['https://fonts.google.com/specimen/Space+Grotesk', 'Space Grotesk — a typeface for the new site', 'use', ['Rebrand inspo', 'Dev tools'], 'Try at 64px', false, ['#fafafa', '#111', '#B6F23C']],
+    ['https://www.brutalistwebsites.com/essay', 'Brutalist websites, an essay', 'read', ['Rebrand inspo'], '', false, ['#fff', '#222', '#ccc']],
+    ['https://github.com/vitejs/vite', 'vite — next generation frontend tooling', 'use', ['Dev tools'], '', true, ['#0d1117', '#e6edf3', '#646CFF']],
+    ['https://developer.mozilla.org/en-US/docs/Web/CSS/View_Transitions_API', 'View Transitions API — MDN', 'read', ['Dev tools'], 'For the folder animation', false, ['#fff', '#1b1b1b', '#0069C2']],
+    ['https://open.spotify.com/episode/syntax-css-layers', 'Syntax: CSS cascade layers explained', 'listen', ['Dev tools'], '', false, ['#121212', '#fff', '#1DB954']],
+    ['https://www.timeout.com/lisbon/restaurants/best-restaurants-in-lisbon', 'The 20 best restaurants in Lisbon', 'read', ['Lisbon trip'], 'Book Prado', false, ['#E8F1F8', '#003B5C', '#E63946']],
+    ['https://www.airbnb.com/rooms/alfama-terrace', 'Alfama flat with a terrace', 'buy', ['Lisbon trip'], '', false, ['#fff', '#222', '#FF385C']],
+    ['https://www.youtube.com/watch?v=lisbon-tram-28', 'Riding Tram 28 end to end', 'watch', ['Lisbon trip'], '', false, ['#F7C548', '#222', '#E07A5F']],
+    ['https://www.muji.com/eu/products/notebook-a5', 'A5 dot grid notebook', 'buy', [], '', false, ['#F5F0E6', '#5a4632', '#C8B79E']],
+    ['https://www.nts.live/shows/floating-points', 'Floating Points on NTS', 'listen', [], '', false, ['#000', '#fff', '#888']],
+    ['https://www.nytimes.com/2026/11/30/magazine/slow-software.html', 'The case for slow software', 'read', [], '', false, ['#fff', '#121212', '#999']],
+  ];
+
+  const stub = createChromeStub({
+    tab: { id: 1, windowId: 1, url: 'https://www.are.na/block/blue-risograph-series-2', title: 'Riso prints from the Blue Room studio — Are.na' },
+  });
+  stub.screenshot = picture('#FF7A59', '#1a1a1a', '#2F6BFF');
+  const store = Stash.createStore(stub.storage.local);
+  const ids = {};
+  for (const name of ['Rebrand inspo', 'Dev tools', 'Lisbon trip']) ids[name] = (await store.createCollection(name)).id;
+  const day = 864e5;
+  let t = Date.now() - saves.length * day * 2;
+  for (const [url, title, kind, cols, note, pinned, colours] of saves) {
+    t += day * 2;
+    const thumb = await Stash.makeThumb(picture(...colours));
+    await store.save({ url, title, kind, collections: cols.map((n) => ids[n]), note, pinned, thumb }, { now: new Date(t) });
+  }
+  await store.recordVisit(saves[0][0]); await store.recordVisit(saves[0][0]);
+
+  Object.defineProperty(window, 'chrome', { value: stub, configurable: true, writable: true });
+  if (q.get('theme')) document.documentElement.dataset.theme = q.get('theme');
+  if (q.get('hash')) location.hash = q.get('hash');
+  if (q.get('open')) location.hash = '#/collection/' + ids[q.get('open')];
+
+  const css = page === 'popup' ? ['base.css', 'popup.css'] : ['base.css', 'library.css'];
+  for (const href of css) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '../' + href; document.head.append(l); }
+  if (page === 'popup') { document.getElementById('app').remove(); const m = document.getElementById('app-popup'); m.id = 'app'; m.hidden = false; }
+  else document.getElementById('app-popup').remove();
+  document.body.dataset.page = page;
+  for (const src of ['ui.js', page + '.js']) {
+    await new Promise((r) => { const s = document.createElement('script'); s.src = '../' + src; s.onload = r; document.body.append(s); });
+  }
+  setTimeout(() => { document.documentElement.dataset.ready = '1'; }, 1500);
+})();
+</script>
+</body>
+</html>

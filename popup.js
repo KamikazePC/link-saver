@@ -5,6 +5,12 @@
   const S = root.Stash, K = root.StashKinds, U = root.StashUI;
   const { h } = U;
   const DRAFT_KEY = 'stash:draft';
+  // Filing motion on the Saved screen (see fileIntoFolder).
+  const PAGE_TOPS = [18, 25.7, 33.4]; // the folder's page slots (ui.js folderTile), back to front
+  const T = { arrive: 420, hold: 280, lead: 90, lift: 10, liftMs: 150, drop: 440, settle: 120 };
+  const OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
+  const SPRING = 'linear(0, 0.21 8%, 0.6 18%, 0.89 28%, 1.04 38%, 1.09 46%, 1.07 55%, 1.02 66%, 0.99 78%, 1)';
+  const later = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // deps: { chrome, drafts (localStorage-like), close() }
   async function mount(container, deps) {
@@ -236,10 +242,19 @@
       } catch { /* the confirmation still makes sense without counts */ }
       const name = cid ? nameOf(cid) : 'Your library';
       const folder = U.folderTile({ name, count, kinds });
-      const newSheet = h('div', { class: 'new-sheet drop', dataset: { kind: item.kind } },
+      // The new save is one more page of the folder: drawn in front of the others and behind the
+      // front flap, so it can drop into the pocket.
+      const newSheet = h('span', { class: 'folder-page new-sheet', dataset: { kind: item.kind }, style: `top:${PAGE_TOPS[2]}%;--i:2;--lean:var(--lean-2);--drop:var(--drop-2)` },
         h('span', { class: 'caps on-kind' }, `New · ${U.kindLabel(item.kind)}`),
         h('span', { class: 'new-title' }, item.title));
-      const art = h('div', { class: 'saved-art', 'aria-hidden': 'true' }, folder, newSheet);
+      folder.querySelector('.rig').insertBefore(newSheet, folder.querySelector('.front'));
+      const art = h('div', { class: 'saved-art', 'aria-hidden': 'true' }, folder);
+      const countLine = h('p', { class: 'mono muted' });
+      const showCount = (n) => {
+        const text = `${n} ${n === 1 ? 'save' : 'saves'}`;
+        folder.querySelector('.summary').textContent = text;
+        countLine.textContent = `${text}${cid ? ` in ${name}` : ''}`;
+      };
       const undo = h('button', { type: 'button', class: 'btn' }, 'Undo');
       undo.addEventListener('click', async () => {
         undo.disabled = true;
@@ -248,10 +263,39 @@
       });
       screen('saved', art,
         h('h1', { class: 'headline' }, cid ? `Filed in ${name}` : 'Saved to your library'),
-        h('p', { class: 'mono muted' }, `${count} ${count === 1 ? 'save' : 'saves'}${cid ? ` in ${name}` : ''}`),
+        countLine,
         h('p', { class: 'status', role: 'status' }),
         h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn', onclick: () => openLibrary(cid ? `#/collection/${cid}` : '') }, 'Open library'), undo));
       undo.focus();
+      fileIntoFolder(folder, newSheet, count, showCount);
+    }
+
+    // ---------- Filing motion: the folder opens, the new save drops into its pocket, it closes ----------
+    // The older pages step back one slot as the new one lands, so the folder still shows three.
+    function stepBack(pages) {
+      pages.forEach((p) => p.classList.add('shifting'));
+      pages[0].style.opacity = '0';
+      pages.slice(1).forEach((p, i) => { p.style.top = `${PAGE_TOPS[i]}%`; p.style.setProperty('--i', i); p.style.setProperty('--lean', `var(--lean-${i})`); p.style.setProperty('--drop', `var(--drop-${i})`); });
+    }
+
+    async function fileIntoFolder(folder, sheet, count, showCount) {
+      const pages = [...folder.querySelectorAll('.folder-page:not(.new-sheet)')];
+      if (U.reducedMotion() || !sheet.animate) { stepBack(pages); showCount(count); return; }
+      showCount(Math.max(count - 1, 0));
+      // Start above the folder (top of the picture), then lift and drop into the front slot.
+      let y = -(folder.offsetHeight * PAGE_TOPS[2] / 100 + 34);
+      sheet.style.translate = `0 ${y}px`;
+      sheet.animate([{ opacity: 0, translate: `0 ${y - 16}px` }, { opacity: 1, translate: `0 ${y}px` }], { duration: T.arrive, easing: SPRING, fill: 'both' });
+      await later(T.arrive + T.hold);
+      folder.classList.add('is-open');
+      await later(T.lead);
+      await sheet.animate([{ translate: `0 ${y}px` }, { translate: `0 ${y - T.lift}px` }], { duration: T.liftMs, easing: OUT, fill: 'forwards' }).finished.catch(() => {});
+      y -= T.lift;
+      stepBack(pages);
+      await sheet.animate([{ translate: `0 ${y}px` }, { translate: '0 0' }], { duration: T.drop, easing: SPRING, fill: 'forwards' }).finished.catch(() => {});
+      showCount(count);
+      await later(T.settle);
+      folder.classList.remove('is-open');
     }
 
     // ---------- Already saved ----------

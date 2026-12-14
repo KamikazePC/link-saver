@@ -130,6 +130,11 @@
     assert.equal(s.kind, 'look'); assert.equal(s.note, 'Layout ideas'); assert.deepEqual(s.collections, ['c1']); assert.equal(s.pinned, true);
     assert.equal(p.$('.headline').textContent, 'Filed in Rebrand inspo');
     assert.equal(p.$('.new-sheet').dataset.kind, 'look');
+    // The new save is a page of the folder, in front of the others and behind the front flap, so it can drop into the pocket.
+    const sheet = p.$('.new-sheet');
+    assert.ok(sheet.parentElement.classList.contains('rig'), 'new save sits inside the folder rig');
+    assert.ok(sheet.nextElementSibling.classList.contains('front'), 'new save is drawn just behind the front flap');
+    await until(() => /saves in Rebrand inspo/.test(p.$('.screen-saved .mono').textContent) && !p.$('.saved-art .folder.is-open') && p.$('.saved-art .summary').textContent === p.$('.screen-saved .mono').textContent.replace(' in Rebrand inspo', ''), 'folder closes on the new save with the count in step');
   });
 
   test('popup: a new save starts with no collection picked, even right after filing one', async () => {

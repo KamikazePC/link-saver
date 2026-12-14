@@ -273,7 +273,8 @@ button.chip { cursor: pointer; }
   opacity: var(--o);
 }
 .folder .front { transform: rotateX(calc(var(--flap) * var(--o))); }
-/* Only folders you can open (links and buttons) open; the popup's Saved picture stays closed. */
+/* Only folders you can open (links and buttons) open on hover; others open when script adds .is-open
+   (the collection page's header, the popup's Saved picture while a new save drops in). */
 :is(a, button).folder:focus-visible, .folder.is-open { --o: 1; --dur: 260ms; --stagger: 30ms; }
 @media (hover: hover) and (pointer: fine) {
   :is(a, button).folder:hover { --o: 1; --dur: 260ms; --stagger: 30ms; }

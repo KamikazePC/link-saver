@@ -48,23 +48,18 @@ body { width: 360px; }
 .actions { display: flex; gap: 8px; }
 .actions > .btn { flex: 1; }
 
-/* Saved: the folder with its stack, and the new sheet dropping onto it */
+/* Saved: the new save arrives above its folder; the folder opens, the save drops into the pocket
+   (it is one of the folder's pages, behind the front flap) and the folder closes on it. popup.js plays it. */
 .saved-art { position: relative; padding-top: 34px; }
 .saved-art .folder { cursor: default; }
-.new-sheet {
-  position: absolute; left: 6%; right: 6%; top: 0; display: grid; gap: 2px;
-  padding: 10px 14px; border: 2px solid #111111; border-radius: 12px; color: var(--on-kind);
-  background: var(--grain-soft) var(--kind);
+.saved-art .new-sheet { display: grid; align-content: start; gap: 2px; padding: 10px 14px; border-width: 2px; color: var(--on-kind); }
+.saved-art .folder-page.shifting {
+  transition-property: transform, opacity, top;
+  transition-duration: var(--dur), 360ms, 360ms;
+  transition-delay: 0ms;
 }
 .on-kind { color: var(--on-kind); }
 .new-title { font-weight: 800; font-size: 15px; line-height: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (prefers-reduced-motion: no-preference) {
-  .new-sheet.drop { animation: sheet-drop 420ms var(--spring) both; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .new-sheet.drop { animation: fade-in 150ms ease-out both; }
-}
-@keyframes sheet-drop { from { opacity: 0; transform: translateY(-16px); } }
 
 /* Finder (pages that can't be saved) */
 .notice { display: grid; gap: 6px; padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--paper) var(--control); }
